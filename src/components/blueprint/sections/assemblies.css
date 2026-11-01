@@ -166,9 +166,6 @@
     color: var(--ink);
     background: var(--paper);
     text-decoration: none;
-    transition:
-        background-color 120ms ease-in-out,
-        color 120ms ease-in-out;
 }
 .asm-btn::before {
     content: '';
@@ -436,9 +433,134 @@
     line-height: 1.5;
 }
 
-.asm-inspect {display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:16px 0;font-size:13px;color:var(--ink-2)}
-.asm-inspect>span {margin-right:8px}
-.asm-inspect button {min-height:44px;padding:8px 12px;border:1px solid var(--rule);background:var(--paper);color:var(--ink);font:inherit;cursor:pointer;border-radius:3px}
-.asm-inspect button[aria-pressed=true] {background:var(--ink);color:var(--paper)}
-.asm-inspect button:focus-visible {outline:2px solid var(--ink);outline-offset:3px}
-@media print {.asm-inspect {display:none}}
+.asm-inspect {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+    margin: 16px 0;
+    font-size: 13px;
+    color: var(--ink-2);
+}
+.asm-inspect > span {
+    margin-right: 8px;
+}
+.asm-inspect button {
+    min-height: 44px;
+    padding: 8px 12px;
+    border: 1px solid var(--rule);
+    background: var(--paper);
+    color: var(--ink);
+    font: inherit;
+    cursor: pointer;
+    border-radius: 3px;
+}
+.asm-inspect button[aria-pressed='true'] {
+    background: var(--ink);
+    color: var(--paper);
+}
+.asm-inspect button:focus-visible {
+    outline: 2px solid var(--ink);
+    outline-offset: 3px;
+}
+@media print {
+    .asm-inspect {
+        display: none;
+    }
+}
+
+/* Direct case studies: ordinary scroll, complete copy, no compulsory pinning. */
+.asm-case {
+    display: grid;
+    grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+    gap: 48px;
+    padding: 64px 28px;
+    border-top: 1px solid var(--rule);
+    align-items: center;
+    scroll-margin-top: calc(var(--nav-h) + 20px);
+}
+.asm-case:first-of-type {
+    margin-top: 24px;
+}
+.asm-case-copy {
+    min-width: 0;
+}
+.asm-case .asm-h3 {
+    text-transform: none;
+    letter-spacing: -0.045em;
+    font-size: clamp(28px, 3vw, 42px);
+    margin-top: 15px;
+}
+.asm-question {
+    font-size: clamp(19px, 2vw, 25px);
+    line-height: 1.35;
+    letter-spacing: -0.025em;
+    margin: 20px 0 16px;
+    max-width: 24ch;
+}
+.asm-case .asm-sum {
+    font-size: 15px;
+    line-height: 1.7;
+}
+.asm-mechanism {
+    font-size: 14px;
+    line-height: 1.75;
+    color: var(--ink-2);
+    margin: 16px 0;
+    max-width: 46ch;
+}
+.asm-technologies {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px 14px;
+    list-style: none;
+    padding: 15px 0;
+    border-top: 1px solid var(--rule);
+    font-size: 11px;
+    color: var(--ink-2);
+}
+.asm-case .asm-links {
+    opacity: 1;
+    transform: none;
+    flex-direction: row;
+    align-items: start;
+    margin: 12px 0;
+    gap: 10px;
+}
+.asm-case .asm-btn {
+    margin-left: 0;
+    letter-spacing: 0.04em;
+    font-size: 11px;
+}
+.asm-case .asm-btn::before,
+.asm-case .asm-btn::after {
+    display: none;
+}
+.asm-case .asm-ref {
+    opacity: 1;
+    letter-spacing: 0.03em;
+}
+@media (max-width: 899px) {
+    .asm-case {
+        grid-template-columns: 1fr;
+        gap: 28px;
+        padding: 36px 16px;
+    }
+    .asm-question {
+        max-width: 34ch;
+    }
+    .asm-mechanism,
+    .asm-case .asm-sum {
+        max-width: 65ch;
+    }
+    .asm-case .asm-h3 {
+        font-size: 32px;
+    }
+}
+@media print {
+    .asm-case {
+        padding: 24px 8px;
+        gap: 20px;
+        break-inside: avoid;
+    }
+}

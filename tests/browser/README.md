@@ -37,3 +37,20 @@ Each check prints `PASS` or `FAIL` with its evidence; each suite ends with `n/m 
 
 These suites inspect markup, focus and live-region text. They are **not** a screen-reader test: a person still has
 to listen with VoiceOver or NVDA (checklist: `docs/system-design/SCREEN_READER_CHECKLIST.md`).
+
+## Portfolio production regression
+
+After building the portfolio, serve the matching build directory and run:
+
+```sh
+PORTFOLIO_BASE_URL=http://127.0.0.1:3103 node tests/browser/portfolio.cjs
+```
+
+The suite checks all six requested widths in both themes with disclosures open,
+axe WCAG A/AA, keyboard replay, stable accepted writes, interrupted reset,
+reduced motion, capacity, and essential content without JavaScript. It also records
+three local Chromium lab observations with requested 4× CPU slowdown, 150ms
+network latency and 200kB/s download throughput. These are local observations,
+not Lighthouse scores or field Core Web Vitals. Results and screenshots are saved
+to `test-results/portfolio/`. On macOS it uses installed Google Chrome; override
+with `PORTFOLIO_CHROME` elsewhere if the bundled Chromium is unavailable.

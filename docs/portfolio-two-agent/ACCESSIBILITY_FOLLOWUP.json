@@ -1,0 +1,143 @@
+{
+  "engine": "axe-core 4.10.3",
+  "tags": [
+    "wcag2a",
+    "wcag2aa",
+    "wcag21a",
+    "wcag21aa",
+    "wcag22aa"
+  ],
+  "method": "Local QA copy of production build; diagnostic toolbar excluded. Each scan triggered immediately after theme selection. Incomplete checks require manual assessment.",
+  "scans": [
+    {
+      "variant": "desktop-dark",
+      "viewport": {
+        "width": 1280,
+        "height": 800
+      },
+      "violations": [],
+      "passedRules": 31,
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "targets": [
+            [
+              "#project-eidos > .asm-case-copy > dl > dd:nth-child(2) > span[aria-hidden=\"true\"]"
+            ],
+            [
+              "#project-mcp-ui > .asm-case-copy > dl > dd > span[aria-hidden=\"true\"]"
+            ],
+            [
+              "#project-spatial > .asm-case-copy > dl > dd > span[aria-hidden=\"true\"]"
+            ],
+            [
+              "#project-sidecar > .asm-case-copy > dl > dd > span[aria-hidden=\"true\"]"
+            ],
+            [
+              "#project-video-light-sync > .asm-case-copy > dl > dd > span[aria-hidden=\"true\"]"
+            ],
+            [
+              ".rev-sketch > summary"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "variant": "desktop-light",
+      "viewport": {
+        "width": 1280,
+        "height": 800
+      },
+      "violations": [],
+      "passedRules": 31,
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "targets": [
+            [
+              "#project-eidos > .asm-case-copy > dl > dd:nth-child(2) > span[aria-hidden=\"true\"]"
+            ],
+            [
+              "#project-mcp-ui > .asm-case-copy > dl > dd > span[aria-hidden=\"true\"]"
+            ],
+            [
+              "#project-spatial > .asm-case-copy > dl > dd > span[aria-hidden=\"true\"]"
+            ],
+            [
+              "#project-sidecar > .asm-case-copy > dl > dd > span[aria-hidden=\"true\"]"
+            ],
+            [
+              "#project-video-light-sync > .asm-case-copy > dl > dd > span[aria-hidden=\"true\"]"
+            ],
+            [
+              ".rev-sketch > summary"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "variant": "mobile-dark",
+      "viewport": {
+        "width": 375,
+        "height": 812
+      },
+      "violations": [],
+      "passedRules": 31,
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "targets": [
+            [
+              "#project-eidos > .asm-case-copy > dl > dd:nth-child(2) > span[aria-hidden=\"true\"]"
+            ],
+            [
+              "#project-mcp-ui > .asm-case-copy > dl > dd > span[aria-hidden=\"true\"]"
+            ],
+            [
+              "#project-spatial > .asm-case-copy > dl > dd > span[aria-hidden=\"true\"]"
+            ],
+            [
+              "#project-sidecar > .asm-case-copy > dl > dd > span[aria-hidden=\"true\"]"
+            ],
+            [
+              "#project-video-light-sync > .asm-case-copy > dl > dd > span[aria-hidden=\"true\"]"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "variant": "mobile-light",
+      "viewport": {
+        "width": 375,
+        "height": 812
+      },
+      "violations": [],
+      "passedRules": 31,
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "targets": [
+            [
+              "#project-eidos > .asm-case-copy > dl > dd:nth-child(2) > span[aria-hidden=\"true\"]"
+            ],
+            [
+              "#project-mcp-ui > .asm-case-copy > dl > dd > span[aria-hidden=\"true\"]"
+            ],
+            [
+              "#project-spatial > .asm-case-copy > dl > dd > span[aria-hidden=\"true\"]"
+            ],
+            [
+              "#project-sidecar > .asm-case-copy > dl > dd > span[aria-hidden=\"true\"]"
+            ],
+            [
+              "#project-video-light-sync > .asm-case-copy > dl > dd > span[aria-hidden=\"true\"]"
+            ]
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -58,9 +58,6 @@
     border: 0.9px solid var(--ink);
     font-size: 12px;
     font-variant-numeric: tabular-nums;
-    transition:
-        background-color 0.15s ease-out,
-        color 0.15s ease-out;
 }
 .nav-link:hover .nav-n,
 .nav-link:focus-visible .nav-n {

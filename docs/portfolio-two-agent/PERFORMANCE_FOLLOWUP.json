@@ -1,0 +1,80 @@
+{
+  "artifact": ".next-portfolio-followup",
+  "modernScriptCount": 10,
+  "modernRawBytes": 515500,
+  "modernGzipBytes": 166854,
+  "noModuleGzipBytes": 39473,
+  "htmlRawBytes": 1470378,
+  "htmlGzipBytes": 222485,
+  "svgElementsInHtml": 13,
+  "pathElementsInHtml": 3308,
+  "note": "Sum of static entry-script assets. Modern browsers skip noModule. Conditional/on-demand loads and real browser performance require separate measurement.",
+  "assets": [
+    {
+      "src": "/_next/static/chunks/4bd1b696-f785427dddbba9fb.js",
+      "noModule": false,
+      "raw": 173020,
+      "gzip": 54365
+    },
+    {
+      "src": "/_next/static/chunks/1255-67c13934b691fd4a.js",
+      "noModule": false,
+      "raw": 173862,
+      "gzip": 46581
+    },
+    {
+      "src": "/_next/static/chunks/main-app-713304dc489d11fc.js",
+      "noModule": false,
+      "raw": 558,
+      "gzip": 228
+    },
+    {
+      "src": "/_next/static/chunks/2619-3c9e02e22d10480a.js",
+      "noModule": false,
+      "raw": 8538,
+      "gzip": 3377
+    },
+    {
+      "src": "/_next/static/chunks/app/error-fa51b930f5fbc132.js",
+      "noModule": false,
+      "raw": 3582,
+      "gzip": 1604
+    },
+    {
+      "src": "/_next/static/chunks/c15bf2b0-bfa95b308e62c6cc.js",
+      "noModule": false,
+      "raw": 51545,
+      "gzip": 19752
+    },
+    {
+      "src": "/_next/static/chunks/9957-c60a126f7abaaf3a.js",
+      "noModule": false,
+      "raw": 19796,
+      "gzip": 8302
+    },
+    {
+      "src": "/_next/static/chunks/6010-f159cadc4fc3b444.js",
+      "noModule": false,
+      "raw": 46294,
+      "gzip": 18468
+    },
+    {
+      "src": "/_next/static/chunks/app/page-e2981ca76b75971a.js",
+      "noModule": false,
+      "raw": 33314,
+      "gzip": 11785
+    },
+    {
+      "src": "/_next/static/chunks/polyfills-42372ed130431b0a.js",
+      "noModule": true,
+      "raw": 112594,
+      "gzip": 39473
+    },
+    {
+      "src": "/_next/static/chunks/webpack-f202f2732cc95d73.js",
+      "noModule": false,
+      "raw": 4991,
+      "gzip": 2392
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+
+> my-portfolio@0.1.0 test
+> vitest run
+
+
+ RUN  v4.1.11 /Users/adityaraj/Desktop/My Projects/my-portfolio
+
+
+ Test Files  43 passed (43)
+      Tests  568 passed (568)
+   Start at  08:05:26
+   Duration  4.91s (transform 1.23s, setup 0ms, import 2.08s, tests 10.66s, environment 3ms)
+

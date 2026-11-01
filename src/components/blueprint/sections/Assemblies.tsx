@@ -1,16 +1,19 @@
 import React from 'react';
 
-import { Scene, SheetFrame, win } from '@/components/blueprint/scene';
+import { SheetFrame, win } from '@/components/blueprint/scene';
 import { SHEET_COUNT, sheet } from '@/components/blueprint/sheets';
 import { PROJECT_FILMS } from '@/content/project-films';
+import { INSTRUMENTS } from '@/content/project-instruments';
 import { SITE } from '@/content/site';
 import type { Project } from '@/content/types';
 import { projectStats, type ProjectStats } from '@/lib/live';
+import type { InstrumentId } from '@/lib/project-instruments';
 
-import AssemblyControls from '../AssemblyControls';
+import { instrumentGeometry } from '../instruments/geometry';
+import ProjectInstrument from '../instruments/ProjectInstrument';
 import ProjectTour from '../ProjectTour';
-import { ASSEMBLIES, generic } from './assemblies/configs';
-import { drawAssembly } from './assemblies/drawing';
+
+import '../instruments/instruments.css';
 import './assemblies.css';
 
 const pad2 = (v: number): string => String(v).padStart(2, '0');
@@ -57,97 +60,59 @@ function Assembly({
     i: number;
     total: number;
 }): React.JSX.Element {
-    const s = sheet('assemblies');
-    const cfg = ASSEMBLIES[project.id] ?? generic(project);
-    const { svg, cam, camSm, T, len } = drawAssembly(`asm-${project.id}`, cfg, {
-        dwg: `AR-${s.n}.${pad2(i + 1)}`,
-        title: project.title,
-        sheet: `${s.n} of ${SHEET_COUNT}`,
-    });
-    const hid = `asm-${project.id}-h`;
+    const id = project.id as InstrumentId;
+    const cfg = INSTRUMENTS[id];
+    const geometry = instrumentGeometry(id);
     return (
-        <Scene mode="pin" T={T} len={len} lead={0.7} cam={cam} camSm={camSm} stageClassName="asm-stage">
-            <article className="asm-art" aria-labelledby={hid}>
-                <div className="asm-draw">
-                    {svg}
-                    <ol className="asm-beats" aria-hidden="true">
-                        <li {...win(0, 3.3)}>Plan</li>
-                        <li {...win(3.4, 6.3)}>Exploded</li>
-                        {cfg.detail ? <li {...win(6.4, 8.4)}>Detail A</li> : null}
-                        {cfg.section?.length ? <li {...win(8.5, 10.4)}>Section A–A</li> : null}
-                        <li {...win(T - 1.5, T - 0.6)}>Sheet</li>
-                    </ol>
-                </div>
-                <div className="asm-copy">
-                    <p className="asm-idx">
-                        Assembly {pad2(i + 1)} / {pad2(total)}
-                        {project.year ? ` · ${project.year}` : ''}
-                    </p>
-                    <h3 id={hid} className="asm-h3">
-                        {project.title}
-                    </h3>
-                    <span className="asm-rule" {...win(0, 1.4)} aria-hidden="true" />
-                    <p className="asm-sum">{project.summary}</p>
-                    <table className="asm-stack">
-                        <caption className="sr-only">{project.title} stack</caption>
-                        <thead>
-                            <tr>
-                                <th scope="col">Code</th>
-                                <th scope="col">Item</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {project.stack.map((item, k) => (
-                                <tr key={item} {...win(0.4 + k * 0.25, 1.1 + k * 0.25)}>
-                                    <td>C{k + 1}</td>
-                                    <td>{item}</td>
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
-                    {project.links.length ? (
-                        <ul className="asm-links" {...win(1.2, 2.2)}>
-                            {project.links.map((l, k) => (
-                                <li key={l.href}>
-                                    <a
-                                        href={l.href}
-                                        className={k === 0 ? 'asm-btn asm-btn-1' : 'asm-btn'}
-                                        target="_blank"
-                                        rel="noopener noreferrer"
-                                    >
-                                        {l.label}
-                                        <span className="sr-only">
-                                            {' '}
-                                            for {project.title} (opens in a new tab)
-                                        </span>
-                                        <span className="asm-arr" aria-hidden="true">
-                                            ↗
-                                        </span>
-                                    </a>
-                                </li>
-                            ))}
-                        </ul>
-                    ) : null}
-                    {PROJECT_FILMS[project.id] && (
-                        <ProjectTour title={project.title} film={PROJECT_FILMS[project.id]} />
-                    )}
-                    <AssemblyControls detail={!!cfg.detail} />
-                    <p className="asm-schematic">Conceptual software assembly · spacing is schematic</p>
-                    <Ref stats={stats} title={project.title} />
-                    <p className="asm-cta" {...win(1.6, 2.4)}>
-                        <a
-                            href={`mailto:${SITE.profile.email}?subject=${encodeURIComponent(`About ${project.title}`)}`}
-                        >
-                            Discuss this assembly <span aria-hidden="true">→</span>
-                        </a>
-                    </p>
-                </div>
-            </article>
-        </Scene>
+        <article id={`project-${id}`} className="asm-case" aria-labelledby={`project-${id}-h`}>
+            <div className="asm-case-copy">
+                <p className="asm-idx">
+                    Project {pad2(i + 1)} / {pad2(total)}
+                    {project.year ? ` · ${project.year}` : ''}
+                </p>
+                <h3 id={`project-${id}-h`} className="asm-h3">
+                    {project.title}
+                </h3>
+                <p className="asm-question">{cfg.question}</p>
+                <p className="asm-sum">{project.summary}</p>
+                <p className="asm-mechanism">{cfg.mechanism}</p>
+                <ul className="asm-technologies" aria-label={`${project.title} technologies`}>
+                    {project.stack.map((item) => (
+                        <li key={item}>{item}</li>
+                    ))}
+                </ul>
+                <ul className="asm-links">
+                    {project.links.map((link, k) => (
+                        <li key={link.href}>
+                            <a
+                                className={k === 0 ? 'asm-btn asm-btn-1' : 'asm-btn'}
+                                href={link.href}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                            >
+                                {link.label}
+                                <span aria-hidden="true"> ↗</span>
+                                <span className="sr-only"> for {project.title} (opens in a new tab)</span>
+                            </a>
+                        </li>
+                    ))}
+                </ul>
+                {PROJECT_FILMS[id] && <ProjectTour title={project.title} film={PROJECT_FILMS[id]} />}
+                <Ref stats={stats} title={project.title} />
+            </div>
+            <ProjectInstrument
+                id={id}
+                art={
+                    <svg key={id} viewBox="0 0 620 370" aria-hidden="true" focusable="false">
+                        <g dangerouslySetInnerHTML={{ __html: geometry.svg }} />
+                    </svg>
+                }
+            />
+        </article>
     );
 }
 
-/** Sheet 3: one pinned scene per project. Each draws its plan, lifts its layers, then enlarges one detail. */
+/** Sheet 3: normal-flow case studies with directly controlled, project-specific engineering instruments. */
 export default async function Assemblies(): Promise<React.JSX.Element> {
     const s = sheet('assemblies');
     const projects = SITE.projects;
@@ -158,7 +123,7 @@ export default async function Assemblies(): Promise<React.JSX.Element> {
                 n={s.n}
                 of={SHEET_COUNT}
                 title={s.title}
-                sub={`How it is built · ${projects.length} projects · plan view, exploded view, detail`}
+                sub={`${projects.length} projects · inspect the mechanism, then inspect the source`}
                 headingId="assemblies-h"
                 className="asm-sheet"
             >

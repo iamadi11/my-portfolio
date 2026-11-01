@@ -243,10 +243,14 @@ export default function Revisions(): React.JSX.Element {
                 n={s.n}
                 of={SHEET_COUNT}
                 title={s.title}
-                sub={`Where · experience, newest first · REV A = first role`}
+                sub="Production experience · newest first"
                 headingId={`${s.id}-h`}
                 className="rev-sheet"
             >
+                <p className="career-introduction">
+                    From data integration at o9 Solutions to product engineering at Tata 1mg, Moresand and
+                    Cashfree. Now Senior Software Development Engineer at Amby Tech.
+                </p>
                 <Scene mode="flow" T={1} className="rev-top">
                     <div className="rev-chainbox">
                         {chainWide(chain, t0, t1)}

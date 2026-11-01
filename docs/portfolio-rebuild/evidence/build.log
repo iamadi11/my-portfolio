@@ -1,0 +1,72 @@
+
+> my-portfolio@0.1.0 prebuild
+> npm run eidos-sw
+
+
+> my-portfolio@0.1.0 eidos-sw
+> node -e "require('fs').copyFileSync(require.resolve('@sweidos/eidos/sw'), 'public/eidos-sw.js')"
+
+
+> my-portfolio@0.1.0 build
+> next build
+
+   ▲ Next.js 15.5.27
+   - Environments: .env.local
+   - Experiments (use with caution):
+     ✓ optimizeCss
+
+   Creating an optimized production build ...
+ ✓ Compiled successfully in 3.0s
+   Linting and checking validity of types ...
+   Collecting page data ...
+   Generating static pages (0/131) ...
+   Generating static pages (32/131) 
+   Generating static pages (65/131) 
+   Generating static pages (98/131) 
+ ✓ Generating static pages (131/131)
+   Finalizing page optimization ...
+   Collecting build traces ...
+
+Route (app)                                 Size  First Load JS  Revalidate  Expire
+┌ ○ /                                    4.17 kB         138 kB          1d      1y
+├ ○ /_not-found                            149 B         103 kB
+├ ƒ /api/contact                           149 B         103 kB
+├ ƒ /api/presence                          149 B         103 kB
+├ ○ /learn                               1.63 kB         147 kB
+├ ● /learn/[chapter]                     12.7 kB         158 kB
+├   ├ /learn/rest
+├   ├ /learn/rpc
+├   ├ /learn/graphql
+├   └ [+100 more paths]
+├ ○ /learn/api-design                    5.98 kB         151 kB
+├ ○ /learn/client-server                 8.04 kB         153 kB
+├ ○ /learn/cloud-networking              6.45 kB         152 kB
+├ ○ /learn/dns                           6.02 kB         151 kB
+├ ○ /learn/estimation                    5.92 kB         151 kB
+├ ○ /learn/http                          6.64 kB         152 kB
+├ ○ /learn/http-versions                 6.71 kB         152 kB
+├ ○ /learn/ip-and-ports                  2.23 kB         147 kB
+├ ○ /learn/latency-numbers                6.9 kB         152 kB
+├ ○ /learn/latency-throughput            5.85 kB         151 kB
+├ ○ /learn/percentiles                      6 kB         151 kB
+├ ○ /learn/sources                         603 B         107 kB
+├ ○ /learn/tcp                           6.25 kB         151 kB
+├ ○ /learn/tls                           6.34 kB         152 kB
+├ ○ /learn/udp-quic                      6.11 kB         151 kB
+├ ○ /learn/utilisation-queueing             6 kB         151 kB
+├ ○ /learn/web-request                   8.23 kB         153 kB
+├ ƒ /llms.txt                              149 B         103 kB
+├ ○ /manifest.webmanifest                  149 B         103 kB
+├ ○ /opengraph-image                       149 B         103 kB
+├ ○ /robots.txt                            149 B         103 kB
+└ ○ /sitemap.xml                           149 B         103 kB
++ First Load JS shared by all             103 kB
+  ├ chunks/1255-67c13934b691fd4a.js      46.4 kB
+  ├ chunks/4bd1b696-f785427dddbba9fb.js  54.2 kB
+  └ other shared chunks (total)          2.07 kB
+
+
+○  (Static)   prerendered as static content
+●  (SSG)      prerendered as static HTML (uses generateStaticParams)
+ƒ  (Dynamic)  server-rendered on demand
+

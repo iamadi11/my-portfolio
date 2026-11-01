@@ -1,0 +1,240 @@
+{
+  "variants": [
+    {
+      "width": 360,
+      "theme": "light",
+      "overflow": false,
+      "violations": []
+    },
+    {
+      "width": 360,
+      "theme": "dark",
+      "overflow": false,
+      "violations": []
+    },
+    {
+      "width": 390,
+      "theme": "light",
+      "overflow": false,
+      "violations": []
+    },
+    {
+      "width": 390,
+      "theme": "dark",
+      "overflow": false,
+      "violations": []
+    },
+    {
+      "width": 768,
+      "theme": "light",
+      "overflow": false,
+      "violations": []
+    },
+    {
+      "width": 768,
+      "theme": "dark",
+      "overflow": false,
+      "violations": []
+    },
+    {
+      "width": 1024,
+      "theme": "light",
+      "overflow": false,
+      "violations": []
+    },
+    {
+      "width": 1024,
+      "theme": "dark",
+      "overflow": false,
+      "violations": []
+    },
+    {
+      "width": 1440,
+      "theme": "light",
+      "overflow": false,
+      "violations": []
+    },
+    {
+      "width": 1440,
+      "theme": "dark",
+      "overflow": false,
+      "violations": []
+    },
+    {
+      "width": 1920,
+      "theme": "light",
+      "overflow": false,
+      "violations": []
+    },
+    {
+      "width": 1920,
+      "theme": "dark",
+      "overflow": false,
+      "violations": []
+    }
+  ],
+  "errors": [],
+  "interaction": [
+    "Keyboard writes and replay preserve W01/W02",
+    "Accepted writes remain stationary during a new online write",
+    "Reset interrupts replay without stale cards",
+    "Reduced motion preserves state",
+    "Six-write capacity enforced",
+    "Content/contact rendered without JavaScript"
+  ],
+  "lab": [
+    {
+      "lcp": 536,
+      "cls": 0,
+      "longTasks": [
+        82,
+        66
+      ],
+      "fcp": 536,
+      "resources": [
+        {
+          "name": "/_next/static/chunks/4bd1b696-f785427dddbba9fb.js",
+          "transferBytes": 54659,
+          "encodedBytes": 54359
+        },
+        {
+          "name": "/_next/static/chunks/1255-67c13934b691fd4a.js",
+          "transferBytes": 46850,
+          "encodedBytes": 46550
+        },
+        {
+          "name": "/_next/static/chunks/main-app-713304dc489d11fc.js",
+          "transferBytes": 858,
+          "encodedBytes": 558
+        },
+        {
+          "name": "/_next/static/chunks/2619-3c9e02e22d10480a.js",
+          "transferBytes": 3688,
+          "encodedBytes": 3388
+        },
+        {
+          "name": "/_next/static/chunks/app/error-fa51b930f5fbc132.js",
+          "transferBytes": 1911,
+          "encodedBytes": 1611
+        },
+        {
+          "name": "/_next/static/chunks/c15bf2b0-bfa95b308e62c6cc.js",
+          "transferBytes": 20084,
+          "encodedBytes": 19784
+        },
+        {
+          "name": "/_next/static/chunks/app/page-0172f0d13fe047dd.js",
+          "transferBytes": 4978,
+          "encodedBytes": 4678
+        },
+        {
+          "name": "/_next/static/chunks/9957-c60a126f7abaaf3a.js",
+          "transferBytes": 8649,
+          "encodedBytes": 8349
+        }
+      ]
+    },
+    {
+      "lcp": 532,
+      "cls": 0,
+      "longTasks": [
+        89,
+        70
+      ],
+      "fcp": 532,
+      "resources": [
+        {
+          "name": "/_next/static/chunks/main-app-713304dc489d11fc.js",
+          "transferBytes": 858,
+          "encodedBytes": 558
+        },
+        {
+          "name": "/_next/static/chunks/2619-3c9e02e22d10480a.js",
+          "transferBytes": 3688,
+          "encodedBytes": 3388
+        },
+        {
+          "name": "/_next/static/chunks/app/error-fa51b930f5fbc132.js",
+          "transferBytes": 1911,
+          "encodedBytes": 1611
+        },
+        {
+          "name": "/_next/static/chunks/1255-67c13934b691fd4a.js",
+          "transferBytes": 46850,
+          "encodedBytes": 46550
+        },
+        {
+          "name": "/_next/static/chunks/4bd1b696-f785427dddbba9fb.js",
+          "transferBytes": 54659,
+          "encodedBytes": 54359
+        },
+        {
+          "name": "/_next/static/chunks/9957-c60a126f7abaaf3a.js",
+          "transferBytes": 8649,
+          "encodedBytes": 8349
+        },
+        {
+          "name": "/_next/static/chunks/c15bf2b0-bfa95b308e62c6cc.js",
+          "transferBytes": 20084,
+          "encodedBytes": 19784
+        },
+        {
+          "name": "/_next/static/chunks/app/page-0172f0d13fe047dd.js",
+          "transferBytes": 4978,
+          "encodedBytes": 4678
+        }
+      ]
+    },
+    {
+      "lcp": 520,
+      "cls": 0,
+      "longTasks": [
+        80,
+        66
+      ],
+      "fcp": 520,
+      "resources": [
+        {
+          "name": "/_next/static/chunks/4bd1b696-f785427dddbba9fb.js",
+          "transferBytes": 54659,
+          "encodedBytes": 54359
+        },
+        {
+          "name": "/_next/static/chunks/main-app-713304dc489d11fc.js",
+          "transferBytes": 858,
+          "encodedBytes": 558
+        },
+        {
+          "name": "/_next/static/chunks/1255-67c13934b691fd4a.js",
+          "transferBytes": 46850,
+          "encodedBytes": 46550
+        },
+        {
+          "name": "/_next/static/chunks/2619-3c9e02e22d10480a.js",
+          "transferBytes": 3688,
+          "encodedBytes": 3388
+        },
+        {
+          "name": "/_next/static/chunks/app/error-fa51b930f5fbc132.js",
+          "transferBytes": 1911,
+          "encodedBytes": 1611
+        },
+        {
+          "name": "/_next/static/chunks/c15bf2b0-bfa95b308e62c6cc.js",
+          "transferBytes": 20084,
+          "encodedBytes": 19784
+        },
+        {
+          "name": "/_next/static/chunks/app/page-0172f0d13fe047dd.js",
+          "transferBytes": 4978,
+          "encodedBytes": 4678
+        },
+        {
+          "name": "/_next/static/chunks/9957-c60a126f7abaaf3a.js",
+          "transferBytes": 8649,
+          "encodedBytes": 8349
+        }
+      ]
+    }
+  ]
+}

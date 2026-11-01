@@ -1,0 +1,56 @@
+{
+  "widths": [
+    {
+      "width": 360,
+      "overflow": false,
+      "h1": 1
+    },
+    {
+      "width": 390,
+      "overflow": false,
+      "h1": 1
+    },
+    {
+      "width": 768,
+      "overflow": false,
+      "h1": 1
+    },
+    {
+      "width": 1024,
+      "overflow": false,
+      "h1": 1
+    },
+    {
+      "width": 1440,
+      "overflow": false,
+      "h1": 1
+    },
+    {
+      "width": 1920,
+      "overflow": false,
+      "h1": 1
+    }
+  ],
+  "errors": [],
+  "axe": [],
+  "pending": "2 pending. Reconnect to replay the same operation identities.",
+  "accepted": "Accepted\n02\nWRITE\nW01\nkey retained\nWRITE\nW02\nkey retained",
+  "reset": "Start offline. Add a write, then reconnect.",
+  "learn": [
+    {
+      "route": "/learn",
+      "status": 200,
+      "h1": 1
+    },
+    {
+      "route": "/learn/web-request",
+      "status": 200,
+      "h1": 1
+    },
+    {
+      "route": "/learn/client-server",
+      "status": 200,
+      "h1": 1
+    }
+  ]
+}

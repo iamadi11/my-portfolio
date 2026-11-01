@@ -113,9 +113,6 @@ html:not(.js) .cf {
     letter-spacing: 0.12em;
     text-transform: uppercase;
     cursor: pointer;
-    transition:
-        background-color 200ms ease-out,
-        color 200ms ease-out;
 }
 .cf-btn:hover {
     background: var(--ink);

@@ -187,3 +187,7 @@ Read these as you need them:
 ## Interactive portfolio review
 
 For a portfolio refinement, inspect actual rendered scenes before preserving their geometry. Separate a model's factual process from its conceptual enclosure. Provide explicit inspection poses alongside scroll choreography; preserve readable content and ordinary navigation. Manual inspection must use the same scene state and camera as playback, support keyboard and reduced motion, and release listeners/timelines on unmount. Check intermediate poses on a narrow screen, not only the assembled desktop frame. Document visual judgments separately from measured defects; do not claim photorealism or performance from detailed SVG geometry alone.
+
+## Guard motion with the actual geometry
+
+A correct rest drawing order does not prove a legal moving mechanism. Keep one part-and-pose authority for the renderer and motion checks; test sampled intermediate poses, reset and interrupted actions using the same tracks the timeline consumes. Check moving-solid clearance, mounted support and projected bounds separately from painter order. A foreground overlay can repair visibility while hiding a collision; fix the route or mechanism before accepting it. State which contacts, sliding interfaces and occlusion exceptions are intentional, with their narrow scope. Sampled box-volume checks do not establish bevel clearance, continuous-time collision freedom or a full orbit audit.

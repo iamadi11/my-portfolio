@@ -240,9 +240,6 @@
     font-size: 0.8125rem;
     letter-spacing: 0.12em;
     text-transform: uppercase;
-    transition:
-        background-color 200ms ease-out,
-        color 200ms ease-out;
 }
 .rs-cta a:hover {
     background: var(--ink);
@@ -261,4 +258,101 @@
 
 .rs-item {
     scroll-margin-top: 24px;
+}
+
+.results-direct .rs-sheet {
+    padding: 28px;
+    max-width: 1440px;
+    margin: auto;
+}
+.results-context {
+    max-width: 58ch;
+    font-size: 17px;
+    line-height: 1.7;
+    color: var(--ink-2);
+    margin: 24px 0 32px;
+}
+.results-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    list-style: none;
+    padding: 0;
+    margin: 0 0 28px;
+    border-top: 1px solid var(--ink-3);
+}
+.result-direct {
+    padding: 24px 22px 20px 0;
+    min-width: 0;
+    scroll-margin-top: calc(var(--nav-h) + 30px);
+}
+.result-direct + .result-direct {
+    border-left: 1px solid var(--rule);
+    padding-left: 22px;
+}
+.result-number {
+    font-size: 11px;
+    color: var(--ink-3);
+}
+.result-direct-value {
+    font-size: clamp(25px, 3vw, 44px);
+    line-height: 1.2;
+    letter-spacing: -0.06em;
+    margin: 26px 0 16px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+.result-direct-label {
+    font-size: 15px;
+    line-height: 1.5;
+    max-width: 25ch;
+}
+.result-direct-source {
+    font-size: 11px;
+    line-height: 1.7;
+    margin-top: 16px;
+    color: var(--ink-2);
+}
+.result-direct-source a {
+    display: inline-block;
+    padding: 12px 0;
+    text-decoration: underline;
+    text-underline-offset: 4px;
+}
+@media (max-width: 1000px) {
+    .results-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .result-direct {
+        border-bottom: 1px solid var(--rule);
+    }
+    .result-direct:nth-child(3) {
+        border-left: 0;
+        padding-left: 0;
+    }
+}
+@media (max-width: 540px) {
+    .results-direct .rs-sheet {
+        padding: 20px 16px;
+    }
+    .results-context {
+        font-size: 15px;
+    }
+    .result-direct {
+        padding-right: 12px;
+    }
+    .result-direct + .result-direct {
+        padding-left: 12px;
+    }
+    .result-direct:nth-child(3) {
+        padding-left: 0;
+    }
+    .result-direct-value {
+        font-size: 30px;
+    }
+    .result-direct-label {
+        font-size: 13px;
+    }
+    .result-direct-source {
+        font-size: 10px;
+    }
 }

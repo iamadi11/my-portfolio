@@ -8,8 +8,6 @@ import { SITE } from '@/content/site';
 import { redisConfigured } from '@/lib/redis';
 import { getSiteOrigin } from '@/lib/site';
 
-import { HDim } from './Title';
-
 import './contact.css';
 
 /*
@@ -52,7 +50,7 @@ export default function Contact(): React.JSX.Element {
                     n={S.n}
                     of={SHEET_COUNT}
                     title={S.title}
-                    sub="What next"
+                    sub="A conversation starts here"
                     headingId="contact-h"
                     className="contact-sheet"
                 >
@@ -63,13 +61,6 @@ export default function Contact(): React.JSX.Element {
                                 {email.split('@')[0]}
                                 <wbr />@{email.split('@')[1]}
                             </a>
-                            <HDim
-                                id="ct-w"
-                                a={0.18}
-                                f={-12}
-                                label={`W (REF ${email.length} CH)`}
-                                className="contact-dim"
-                            />
                         </div>
                     </div>
                     <div className="contact-strip">
@@ -101,21 +92,13 @@ export default function Contact(): React.JSX.Element {
                     {/* A title block closes with its sign-off cell; signing it is the call to action. */}
                     {/* Write here instead of opening a mail app: delivered by Eidos, even from offline. */}
                     {redisConfigured() ? <ContactForm /> : null}
-                    <div className="contact-approve">
-                        <div {...win(0.5, 0.75)} className="contact-approve-cell">
-                            <p className="contact-lbl">Approved by</p>
-                            <span className="contact-sign" aria-hidden="true" {...win(0.55, 0.85)} />
-                        </div>
-                        <div {...win(0.55, 0.8)} className="contact-approve-cell contact-approve-act">
-                            <a
-                                href={`mailto:${email}?subject=${encodeURIComponent('Approved: your drawing set')}`}
-                                className="contact-approve-btn"
-                            >
-                                Sign this drawing <span aria-hidden="true">→</span>
-                            </a>
-                            <p className="contact-approve-note">Opens an email to {name.split(' ')[0]}.</p>
-                        </div>
-                    </div>
+                    <p className="contact-invitation">Have a product or engineering problem to discuss?</p>
+                    <a
+                        className="contact-conversation"
+                        href={`mailto:${email}?subject=${encodeURIComponent('Let’s discuss an engineering project')}`}
+                    >
+                        Start a conversation →
+                    </a>
                     <div {...win(0.6, 0.85)} className="contact-colophon">
                         <p>
                             © 2026 {name} · <a href="/sitemap.xml">Sitemap</a> ·{' '}
