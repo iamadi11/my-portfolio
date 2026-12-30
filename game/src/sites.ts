@@ -33,7 +33,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 
 import { PLANS } from './plans';
 import { DRAWERS, F, FRAME_BARS, PARCEL_N, PARCELS, places, rs } from './sim';
-import type { LoadModel, LoadTexture, Tier } from './textures';
+import { breathe, type LoadModel, type LoadTexture, type Tier } from './textures';
 
 /** Equal to the divisor in game/blender/hub.py. */
 const LIGHT_SCALE = 4;
@@ -67,7 +67,7 @@ function parts(scene: Object3D) {
 }
 
 /** All copies of all parts of one detail level, drawn together. */
-function batch(scene: Object3D, list: Instance[], skin: MeshStandardMaterial, shadows: boolean) {
+async function batch(scene: Object3D, list: Instance[], skin: MeshStandardMaterial, shadows: boolean) {
     const shapes = parts(scene);
     let [vertices, indices] = [0, 0];
     for (const { geometry } of shapes.values()) {
@@ -78,17 +78,28 @@ function batch(scene: Object3D, list: Instance[], skin: MeshStandardMaterial, sh
     all.castShadow = shadows;
     all.receiveShadow = shadows;
     all.sortObjects = false;
-    const ids = new Map([...shapes].map(([name, s]) => [name, all.addGeometry(s.geometry)]));
+    const ids = new Map<string, number>();
+    for (const [name, s] of shapes) {
+        await breathe();
+        ids.set(name, all.addGeometry(s.geometry));
+    }
     const m = new Matrix4();
-    list.forEach((it) => {
+    for (const it of list) {
+        await breathe();
         if (!(it.part in SIZES)) throw new Error(`No part called ${it.part}`);
         // The light set leaves out pipes and vents too small to see from far away: those copies draw as nothing.
         const own = shapes.get(it.part)?.own;
         const i = all.addInstance(ids.get(it.part) ?? 0);
         all.setMatrixAt(i, own ? m.multiplyMatrices(it.at, own) : m.makeScale(0, 0, 0));
         all.setColorAt(i, it.tint ?? new Color('#fff'));
+    }
+    return Object.assign(all, {
+        /** Puts copy `i` somewhere else. */
+        move(i: number, to: Matrix4) {
+            const own = shapes.get(list[i].part)?.own;
+            if (own) all.setMatrixAt(i, m.multiplyMatrices(to, own));
+        },
     });
-    return all;
 }
 
 // prettier-ignore
@@ -101,6 +112,42 @@ const SIZES: Record<string, number> = {
     camera: 0.6, cart: 1.6, generator: 0.8, compressor: 1.7, pipe: 2, pipebend: 1.3, valve: 0.4, duct: 1.4, ductbend: 0.4,
     vent: 0.6,
 };
+
+/** Parts that keep turning where they stand: dishes track, solar wings follow the light. */
+const TURNS: Record<string, (m: Matrix4, t: number) => Matrix4> = {
+    dish: (m, t) => m.makeRotationY(0.55 * Math.sin(t * 0.17)),
+    array: (m, t) => m.makeRotationX(0.45 * Math.sin(t * 0.1)),
+    irosa: (m, t) => m.makeRotationX(0.45 * Math.sin(t * 0.13)),
+};
+
+/** Ships that come in, stay docked a while and leave: the port, and the way out from it. */
+// prettier-ignore
+const DOCKS: Record<string, { port: [number, number, number]; out: [number, number, number] }> = {
+    'job-amby-tech': { port: [12, 20, 14], out: [0.25, 0.6, 0.75] },
+    'job-cashfree-payments': { port: [3, 27, -12], out: [-0.1, 0.9, 0.4] },
+    'job-moresand-technologies': { port: [19.6, 4.7, 10], out: [-0.35, 0.3, 0.9] },
+    'job-tata-1mg': { port: [-29, 22.6, -4], out: [-0.3, 0.9, 0.3] },
+    'job-o9-solutions': { port: [-19, -14, 5], out: [-0.55, -0.1, 0.8] },
+    'project-eidos': { port: [-18.6, 0, 4.4], out: [-0.45, 0.3, 0.85] },
+    'project-mcp-ui': { port: [-33, -1.5, -3], out: [-1, 0.12, 0.25] },
+    'project-spatial': { port: [-29, -9.5, 0], out: [-1, -0.1, 0.3] },
+    'project-sidecar': { port: [-24, -8, -6], out: [-0.35, -0.75, 0.55] },
+    'project-video-light-sync': { port: [-5, -17, -3], out: [-0.6, -0.7, 0.35] },
+    contact: { port: [1, -20, 0.6], out: [-0.35, 0.05, 0.95] },
+};
+/** Seconds between one ship's arrival and the next. */
+const VISIT = 52;
+
+/** One figure of a job, as its panel lists it. */
+export type Result = { figure: string; label: string; before: number; after: number };
+/** Where each job's results board is fixed, on or under a girder: x, y, z, size. */
+const BOARDS: Record<string, [number, number, number, number]> = {
+    'job-cashfree-payments': [13, -14.5, 18.5, 0.74],
+    'job-moresand-technologies': [13, -10.4, -1.6, 0.98],
+    'job-tata-1mg': [-5, -9.4, -0.6, 0.74],
+};
+/** Cells in one row of a board. */
+const CELLS = 20;
 
 /** Eight small instrument pictures for the deck's displays. */
 function displays() {
@@ -197,7 +244,12 @@ function metres(g: BufferGeometry) {
     }
 }
 
-export async function createSites(tier: Tier, load: LoadTexture, model: LoadModel) {
+export async function createSites(
+    tier: Tier,
+    load: LoadTexture,
+    model: LoadModel,
+    results: Record<string, Result[]>
+) {
     const group = new Group();
     const shadows = tier !== 'low';
     const fine = tier === 'high' ? '' : '_2k';
@@ -243,6 +295,8 @@ export async function createSites(tier: Tier, load: LoadTexture, model: LoadMode
         // The hub and the archive face the hole; every other place faces its visitor.
         if (p.zone !== 'hub' && p.zone !== 'archive')
             g.rotation.y = Math.atan2(p.eye[0] - p.at[0], p.eye[2] - p.at[2]);
+        // Edge on, its gates would be three lines.
+        if (p.id === 'job-cashfree-payments') g.rotation.y += 0.75;
         g.updateMatrixWorld(true);
         group.add(g);
         return g;
@@ -281,7 +335,7 @@ export async function createSites(tier: Tier, load: LoadTexture, model: LoadMode
             }
         );
     });
-    const sets = [batch(far.scene, list, skin, shadows)];
+    const sets = [await batch(far.scene, list, skin, shadows)];
     group.add(sets[0]);
     /** Full detail arrives after the world is already up. */
     const detail =
@@ -304,7 +358,7 @@ export async function createSites(tier: Tier, load: LoadTexture, model: LoadMode
                       });
                       [color, normal, arm].forEach((t) => t.dispose());
                   }
-                  const near = batch(full.scene, list, skin, shadows);
+                  const near = await batch(full.scene, list, skin, shadows);
                   furnish(full.scene);
                   sets.push(near);
                   group.add(near);
@@ -469,8 +523,6 @@ void main() {
         });
         return { halves, shut, open: i === 0 ? 0 : 1, k: i };
     });
-    at('job-cashfree-payments').rotation.y += 0.75;
-    at('job-cashfree-payments').updateMatrixWorld(true);
 
     /** Small craft that fly set paths: [place, speed, path from 0 to 1 → position and heading]. */
     type Path = (u: number, out: Vector3) => void;
@@ -758,6 +810,100 @@ void main() {
         ).castShadow = false;
     }
 
+    // Results boards: a name, and two rows of cells that count a figure down (or up) from before to after.
+    const lit = new Color('#ffb057');
+    const boards = Object.entries(BOARDS).map(([id, [x, y, z, k]]) => {
+        const g = new Group();
+        g.position.set(x, y, z);
+        g.scale.setScalar(k);
+        // The checkpoint stands at an angle to its visitor, so its board is turned back, on the front of a beam.
+        const angled = id === 'job-cashfree-payments';
+        if (angled) g.rotation.y = -0.6;
+        const c = document.createElement('canvas');
+        [c.width, c.height] = [1024, 460];
+        const map = new CanvasTexture(c);
+        map.colorSpace = SRGBColorSpace;
+        map.anisotropy = 8;
+        const face = new Mesh(new PlaneGeometry(26, 11.7), new MeshBasicMaterial({ map }));
+        face.position.z = 0.02;
+        const frame = mergeGeometries([
+            new BoxGeometry(27, 12.7, 0.7).translate(0, 0, -0.4),
+            ...[-1, 1].flatMap((s) => [
+                new BoxGeometry(27.4, 0.45, 1.3).translate(0, s * 6.3, -0.2),
+                new BoxGeometry(0.45, 13, 1.3).translate(s * 13.5, 0, -0.2),
+                new BoxGeometry(0.5, 4.5, 0.5).translate(s * 8, angled ? 0 : 8.4, angled ? -1.2 : -0.9),
+            ]),
+        ]);
+        const cells = new InstancedMesh(
+            new BoxGeometry(0.78, 1.25, 0.34),
+            new MeshBasicMaterial(),
+            CELLS * 2
+        );
+        cells.frustumCulled = false;
+        g.add(face, cast(new Mesh(frame, dark)), cells);
+        at(id).add(g);
+        return { id, g, c, map, cells, list: results[id] ?? [], now: -1 };
+    });
+    /** Writes one figure on a board. */
+    function letter({ c, map }: (typeof boards)[number], r: Result) {
+        const pen = c.getContext('2d')!;
+        pen.fillStyle = '#050607';
+        pen.fillRect(0, 0, c.width, c.height);
+        pen.fillStyle = '#ffc27d';
+        pen.font = '700 150px Archivo, system-ui, sans-serif';
+        pen.fillText(r.figure, 40, 152);
+        pen.fillStyle = '#ece5d5';
+        pen.font = '500 52px Archivo, system-ui, sans-serif';
+        pen.fillText(r.label, 44, 232);
+        pen.fillStyle = '#a7a297';
+        pen.font = '500 38px Archivo, system-ui, sans-serif';
+        pen.fillText('Before', 44, 330);
+        pen.fillText('After', 44, 414);
+        map.needsUpdate = true;
+    }
+
+    // Visiting ships. Each is a real module with its own solar wings, flown nose first into its port.
+    const ships = Object.entries(DOCKS).map(([id, { port, out }], k) => {
+        const g = new Group();
+        const way = new Vector3(...out).normalize();
+        g.quaternion.setFromUnitVectors(new Vector3(-1, 0, 0), way);
+        g.scale.setScalar(0.62);
+        const jet = new Mesh(new SphereGeometry(0.45, 8, 6), bright('#ffb27a', 3.4));
+        jet.position.x = -7.2;
+        const beacon = new Mesh(new SphereGeometry(0.24, 8, 6), bright('#ff4a30', 3));
+        beacon.position.set(0, 2.7, 0);
+        g.add(piece('zarya'), jet, beacon);
+        at(id).add(g);
+        return {
+            g,
+            jet,
+            beacon,
+            port: new Vector3(...port),
+            way,
+            place: places.findIndex((p) => p.id === id),
+            late: k * 7.3,
+            met: false,
+        };
+    });
+
+    // Loose chips drift past the visitor at whichever station is near: they give the view its depth.
+    const CHIPS = 46;
+    const chip = mergeGeometries([
+        new BoxGeometry(1, 0.05, 0.7),
+        new BoxGeometry(0.7, 0.05, 0.6).rotateZ(0.7).translate(0.7, 0.23, 0.04),
+    ]);
+    const chips = new InstancedMesh(chip, metal, CHIPS);
+    chips.frustumCulled = false;
+    chips.castShadow = chips.receiveShadow = shadows;
+    group.add(chips);
+
+    // Amby: two welders on the bare bow throw sparks.
+    const SPARKS = 44;
+    const sparks = new InstancedMesh(new BoxGeometry(0.13, 0.13, 0.9), new MeshBasicMaterial(), SPARKS);
+    sparks.frustumCulled = false;
+    at('job-amby-tech').add(sparks);
+    const WELDS = [new Vector3(33, 3.4, 5), new Vector3(14, -5, 7)];
+
     // Skill cores: a stack of memory plates in a cage. Opening one turns the plates out like pages.
     const PLATES = 16;
     const cores = places.filter((p) => p.zone === 'archive');
@@ -897,6 +1043,96 @@ void main() {
                 l.shut.color.set('#ff6a3c').multiplyScalar(0.12 + 3 * (1 - l.open));
             }
 
+            // Turning parts, only where someone can see them turn
+            list.forEach((it, i) => {
+                const turn = TURNS[it.part];
+                if (!turn || away[it.place] > 420) return;
+                m4.multiplyMatrices(it.at, turn(matrix, t + it.place * 5));
+                for (const set of sets) set.move(i, m4);
+            });
+
+            // Results boards
+            for (const b of boards) {
+                if (!b.list.length || !at(b.id).visible) continue;
+                const mine = b.id === places[f[F.active]]?.id;
+                const n = mine ? f[F.result] % b.list.length : 0;
+                const r = b.list[n];
+                if (n !== b.now) letter(b, b.list[(b.now = n)]);
+                const u = Math.min(1, Math.max(0, (f[F.shown] - 1) / 2.4));
+                const value = mine ? r.before + (r.after - r.before) * u * u * (3 - 2 * u) : r.after;
+                for (let i = 0; i < CELLS * 2; i++) {
+                    const c = i % CELLS;
+                    // How much of this cell is lit: the last one turns as it goes out.
+                    const on = Math.min(1, Math.max(0, (i < CELLS ? r.before : value) * CELLS - c));
+                    turned.setFromAxisAngle(v.set(1, 0, 0), (1 - on) * 1.35);
+                    m4.compose(
+                        a.set(-7.4 + c * 1.02, i < CELLS ? -2.45 : -4.6, 0.35),
+                        turned,
+                        s.setScalar(1)
+                    );
+                    b.cells.setMatrixAt(i, m4);
+                    if (i < CELLS) tone.set('#8f9aa0').multiplyScalar(0.1 + on * 0.8);
+                    else tone.copy(lit).multiplyScalar(0.06 + on * 1.9);
+                    b.cells.setColorAt(i, tone);
+                }
+                b.cells.instanceMatrix.needsUpdate = b.cells.instanceColor!.needsUpdate = true;
+            }
+
+            // Visiting ships: a long braking run, a stay, a push off, and away
+            for (const h of ships) {
+                // Whoever comes by finds one on its way in.
+                const close = away[h.place] < 240;
+                if (close && !h.met) h.late = VISIT * 0.13 - t;
+                h.met = close || (h.met && away[h.place] < 600);
+                const u = ((((t + h.late) % VISIT) + VISIT) % VISIT) / VISIT;
+                const far =
+                    u < 0.42 ? 105 * (1 - u / 0.42) ** 2.2 : u < 0.68 ? 0 : 125 * ((u - 0.68) / 0.32) ** 2;
+                h.g.position.copy(h.port).addScaledVector(h.way, far + 4.3);
+                h.g.scale.setScalar(0.62 * Math.min(1, u * 25, (1 - u) * 25) + 1e-4);
+                h.jet.visible = u > 0.72 || (u < 0.4 && Math.sin(t * 5 + h.late) > 0.55);
+                h.beacon.visible = Math.sin(t * 3 + h.late) > 0.6;
+            }
+
+            // Chips and sparks
+            let nearest = 0;
+            for (let i = 1; i < places.length; i++) if (away[i] < away[nearest]) nearest = i;
+            const spot = places[nearest];
+            chips.visible =
+                away[nearest] < 420 &&
+                (spot.zone === 'career' || spot.zone === 'lab') &&
+                spot.id !== 'job-iiit-lucknow';
+            if (chips.visible)
+                for (let i = 0; i < CHIPS; i++) {
+                    // Three waves that never line up give each chip its own place and pace.
+                    const h = (n: number) => ((((i + 1) * n) % 1) + 1) % 1;
+                    const x = ((h(0.618) * 130 + t * (0.25 + h(0.31) * 0.5)) % 130) - 65;
+                    a.set(x, h(0.754) * 64 - 32 + Math.sin(t * 0.1 + i), h(0.569) * 74 - 14);
+                    turned.setFromAxisAngle(
+                        v.set(h(0.17) - 0.5, h(0.43) - 0.5, h(0.91) - 0.5).normalize(),
+                        t * (0.15 + h(0.37) * 0.5) + i
+                    );
+                    const edge = Math.min(1, (65 - Math.abs(x)) / 8);
+                    m4.compose(a, turned, s.setScalar((0.14 + h(0.83) ** 3 * 0.6) * edge + 1e-4));
+                    chips.setMatrixAt(i, matrix.multiplyMatrices(frames[nearest].matrixWorld, m4));
+                }
+            chips.instanceMatrix.needsUpdate = true;
+            if (at('job-amby-tech').visible) {
+                for (let i = 0; i < SPARKS; i++) {
+                    const life = t * 1.7 + i / SPARKS;
+                    const u = life % 1;
+                    const burst = Math.floor(life);
+                    // A welder works for a few seconds, then moves along.
+                    const works = Math.sin(t * 0.7 + (i % 2) * 2.4) > -0.2;
+                    const h = (n: number) => (((i * 7.13 + burst * 3.77) * n) % 1) - 0.5;
+                    v.set(h(0.618), h(0.754), Math.abs(h(0.569)) + 0.1).normalize();
+                    a.copy(WELDS[i % 2]).addScaledVector(v, u * (4 + (i % 5) * 1.6));
+                    turned.setFromUnitVectors(b.set(0, 0, 1), v);
+                    sparks.setMatrixAt(i, m4.compose(a, turned, s.setScalar(works ? 1.2 - u : 1e-4)));
+                    sparks.setColorAt(i, tone.set('#ffd9a0').multiplyScalar(14 * (1 - u) ** 2));
+                }
+                sparks.instanceMatrix.needsUpdate = sparks.instanceColor!.needsUpdate = true;
+            }
+
             // Traffic
             let k = 0;
             for (const r of traffic) {
@@ -992,10 +1228,8 @@ void main() {
             });
 
             // Work lights
-            let near = 0;
-            for (let i = 1; i < places.length; i++) if (away[i] < away[near]) near = i;
-            const p = places[near];
-            const strength = near === 0 ? 0 : Math.max(0, 1 - away[near] / 260);
+            const p = places[nearest];
+            const strength = nearest === 0 ? 0 : Math.max(0, 1 - away[nearest] / 260);
             const across = v.set(p.eye[0] - p.at[0], 0, p.eye[2] - p.at[2]).normalize();
             const reach = p.zone === 'archive' ? 7 : 26;
             const [l0, l1] = work;

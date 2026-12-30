@@ -42,7 +42,10 @@ priv fn hero(c: site.content.Content, mut v: web.View<()>) {
         v.div(class: "hero-text") { v =>
             v.h1 { v => v.text(c.name) }
             v.p(class: "hero-role") { v => v.text(c.role) }
-            v.p(class: "hero-line") { v => v.text("I build web products that keep working when the connection doesn’t. My work is out here, in orbit around a black hole. Fly through it, or read it as a page.") }
+            v.p(class: "hero-line") { v => 
+                v.text("I build web products that keep working when the connection doesn’t.")
+                v.span(class: "hero-way") { v => v.text(" My work is out here, in orbit around a black hole. Fly through it, or read it as a page.") }
+            }
             v.div(class: "hero-acts") { v =>
                 v.el("button", id: "enter", class: "act act-main") { v =>
                     v.attr("type", "button")
@@ -70,7 +73,10 @@ priv fn profile(c: site.content.Content, mut v: web.View<()>) {
         v.el("article", id: "profile", class: "place") { v =>
             heading("profile-title", "Hello, I’m Aditya", mut v)
             v.p(class: "lede") { v => v.text(c.statement) }
-            v.p { v => v.text("${c.role}. ${c.status}, ${c.location}.") }
+            v.p { v =>
+                v.span(class: "page-only") { v => v.text("${c.role}. ") }
+                v.text("${c.status}, ${c.location}.")
+            }
             v.ul(class: "acts") { v =>
                 v.li { v => v.link("mailto:${c.email}", class: "act act-main") { v => v.text("Email me") } }
                 links(c, mut v)
@@ -102,10 +108,7 @@ priv fn measure(m: site.measures.Measure, mut v: web.View<()>) {
 
 priv fn role(r: site.content.Role, mut v: web.View<()>) {
     v.div(class: "role") { v =>
-        v.p(class: "role-title") { v =>
-            v.el("b") { v => v.text(r.role) }
-            v.span { v => v.text(r.period) }
-        }
+        role_title(r, mut v)
         if !r.highlights.is_empty() {
             v.ul(class: "role-list") { v =>
                 for h in r.highlights {
@@ -134,6 +137,45 @@ priv fn role(r: site.content.Role, mut v: web.View<()>) {
     }
 }
 
+/// The rest of a panel. Open on the page, where its handle is hidden; the script folds it in the 3D world.
+priv fn handle(mut v: web.View<()>) {
+    v.attr("open", "")
+    v.el("summary") { v => v.text("More") }
+}
+
+priv fn role_title(r: site.content.Role, mut v: web.View<()>) {
+    v.p(class: "role-title") { v =>
+        v.el("b") { v => v.text(r.role) }
+        v.span { v => v.text(r.period) }
+    }
+}
+
+/// What a panel says first about a job in the 3D world: the roles, one line, and the figures its board plays out.
+/// The board reads `data-before` and `data-after` from here.
+priv fn brief(roles: Vec<site.content.Role>, mut v: web.View<()>) {
+    v.div(class: "brief") { v =>
+        for r in roles { role_title(r, mut v) }
+        if roles.len() == 1 { v.p { v => v.text(roles[0].highlights[0]) } }
+        v.ul(class: "figures") { v =>
+            for r in roles {
+                for h in r.highlights {
+                    if h.contains("200+ enterprise merchants") {
+                        v.li { v => v.el("b") { v => v.text("200+") }; v.span { v => v.text("merchants") } }
+                    }
+                    for m in site.measures.of(r.org, h) {
+                        v.li { v =>
+                            v.attr("data-before", "${m.before}")
+                            v.attr("data-after", "${m.after}")
+                            v.el("b") { v => v.text(m.figure) }
+                            v.span { v => v.text(m.label) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 /// A control and a live reading for the object in the world. Shown only there; the script fills the reading.
 priv fn machine(action: str, mut v: web.View<()>) {
     v.div(class: "machine") { v =>
@@ -158,9 +200,17 @@ priv fn experience(c: site.content.Content, mut v: web.View<()>) {
                 }
                 v.div(class: "job-roles") { v =>
                     if org == "Cashfree Payments" { machine("Change the rule", mut v) }
+                    let roles: Vec<site.content.Role> = []
+                    let figures: u64 = 0
                     for j in i..c.experience.len() {
                         if c.experience[j].org != org { break }
-                        role(c.experience[j], mut v)
+                        roles.push(c.experience[j].clone())
+                        for h in c.experience[j].highlights { figures += site.measures.of(org, h).len() }
+                    }
+                    if figures == 0 { for r in roles { role(r, mut v) } } else {
+                        if org != "Cashfree Payments" { machine("Next result", mut v) }
+                        brief(roles.clone(), mut v)
+                        v.el("details", class: "more") { v => handle(mut v); for r in roles { role(r, mut v) } }
                     }
                 }
             }
@@ -211,15 +261,18 @@ priv fn projects(c: site.content.Content, mut v: web.View<()>) {
                 }
                 v.div(class: "project-notes") { v =>
                     machine(action(p.id), mut v)
-                    v.el("dl") { v =>
-                        note("Problem", p.problem, mut v)
-                        note("Decision", p.decision, mut v)
-                        note("Limits", p.boundary, mut v)
-                        note("Built with", std.text.join(p.stack, ", "), mut v)
-                    }
-                    v.p(class: "stack") { v =>
-                        let name = "${p.title}: source for these notes"
-                        v.link(p.source, label: name) { v => v.text("Source for these notes") }
+                    v.el("details", class: "more") { v =>
+                        handle(mut v)
+                        v.el("dl") { v =>
+                            note("Problem", p.problem, mut v)
+                            note("Decision", p.decision, mut v)
+                            note("Limits", p.boundary, mut v)
+                            note("Built with", std.text.join(p.stack, ", "), mut v)
+                        }
+                        v.p(class: "stack") { v =>
+                            let name = "${p.title}: source for these notes"
+                            v.link(p.source, label: name) { v => v.text("Source for these notes") }
+                        }
                     }
                 }
             }
@@ -236,13 +289,17 @@ priv fn toolkit(c: site.content.Content, mut v: web.View<()>) {
             let id = "skills-${site.content.slug(g.group)}"
             v.el("article", id: id, class: "place kit") { v =>
                 v.h3 { v => v.text(g.group) }
-                v.el("dl") { v =>
-                    for skill in g.items.split(", ") {
-                        let used: Vec<str> = []
-                        for p in places { if site.evidence.mentions(p.text, skill) { used.push(p.name.clone()) } }
-                        v.div { v =>
-                            v.el("dt") { v => v.text(skill) }
-                            v.el("dd") { v => if !used.is_empty() { v.text(std.text.join(used, ", ")) } }
+                v.p(class: "brief lede") { v => v.text(g.items) }
+                v.el("details", class: "more") { v =>
+                    handle(mut v)
+                    v.el("dl") { v =>
+                        for skill in g.items.split(", ") {
+                            let used: Vec<str> = []
+                            for p in places { if site.evidence.mentions(p.text, skill) { used.push(p.name.clone()) } }
+                            v.div { v =>
+                                v.el("dt") { v => v.text(skill) }
+                                v.el("dd") { v => if !used.is_empty() { v.text(std.text.join(used, ", ")) } }
+                            }
                         }
                     }
                 }

@@ -175,6 +175,8 @@ export const PLANS: Record<string, Plan> = {
         }
         girder(put, 4, 0, 17.5, -12, 'x');
         girder(put, 4, 0, -17.5, -12, 'x');
+        // The beam the results board hangs from.
+        put('truss', 13, -13, 12, { ry: Q, s: 1.2 });
         // The control room rides on the upper girder.
         put('halo', -13, 22.2, -12, { ry: Q, rx: LEVEL });
         put('ihab', -5.5, 22.2, -12, { ry: Q, rx: LEVEL });

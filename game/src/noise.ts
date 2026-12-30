@@ -1,7 +1,9 @@
 import { DataTexture, LinearFilter, LinearMipmapLinearFilter, RepeatWrapping, RGBAFormat } from 'three';
 
+import { breathe } from './textures';
+
 /** Four unrelated channels of cloud noise that repeat without a seam. */
-export function noiseTexture(size = 512, seed = 5): DataTexture {
+export async function noiseTexture(size = 512, seed = 5) {
     let s = seed;
     const random = () => {
         s = (s + 0x6d2b79f5) | 0;
@@ -14,6 +16,7 @@ export function noiseTexture(size = 512, seed = 5): DataTexture {
         const grid = Float32Array.from({ length: cells * cells * 4 }, random);
         const scale = cells / size;
         for (let y = 0; y < size; y++) {
+            if (y % 16 === 0) await breathe();
             const v = y * scale;
             const y0 = Math.floor(v);
             const fy = (v - y0) ** 2 * (3 - 2 * (v - y0));
@@ -33,11 +36,13 @@ export function noiseTexture(size = 512, seed = 5): DataTexture {
         }
     }
     let [lo, hi] = [Infinity, -Infinity];
-    for (const v of sum) {
-        lo = Math.min(lo, v);
-        hi = Math.max(hi, v);
+    for (let i = 0; i < sum.length; i++) {
+        if (sum[i] < lo) lo = sum[i];
+        if (sum[i] > hi) hi = sum[i];
     }
-    const data = Uint8Array.from(sum, (v) => ((v - lo) / (hi - lo)) * 255);
+    await breathe();
+    const data = new Uint8Array(sum.length);
+    for (let i = 0; i < sum.length; i++) data[i] = ((sum[i] - lo) / (hi - lo)) * 255;
     const map = new DataTexture(data, size, size, RGBAFormat);
     map.wrapS = map.wrapT = RepeatWrapping;
     map.magFilter = LinearFilter;

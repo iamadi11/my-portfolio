@@ -37,7 +37,7 @@ const NAMES = [
     'events', 'quality', 'found', 'foundN', 'heat', 'hover', 'light',
     'cut', 'waiting', 'applied', 'ignored',
     'rule', 'versions', 'live', 'press', 'overloaded', 'scan', 'warning',
-    'picture', 'previewFirst', 'screenHue', 'lampHue', 'signal', 'clock',
+    'picture', 'previewFirst', 'screenHue', 'lampHue', 'signal', 'clock', 'result', 'shown',
 ] as const;
 type Name = (typeof NAMES)[number];
 export const F = Object.fromEntries(NAMES.map((n, i) => [n, i])) as Record<Name, number>;

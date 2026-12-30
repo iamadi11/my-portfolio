@@ -1,6 +1,10 @@
 /// Renders the portfolio pages to `public/b`. Run through `node blood/build.mjs`.
 namespace site
 
+/// Decides before the first paint whether this visit opens in the 3D world. A link to a part of the page, reduced
+/// motion, data saving, a slow line or no WebGL 2 gets the page instead.
+const TO_WORLD: str = "{const n=navigator.connection||{};if('WebGL2RenderingContext' in window&&!location.hash&&!n.saveData&&!/2g|3g/.test(n.effectiveType)&&!matchMedia('(prefers-reduced-motion: reduce)').matches)document.documentElement.classList.add('to-world')}"
+
 priv fn head_tags(c: site.content.Content) -> Vec<web.Head.Tag> {
     let more: Vec<web.Head.Tag> = []
     more.push(web.Head.Tag { kind: "script", attrs: [], body: c.appearance.clone() })
@@ -37,6 +41,7 @@ pub fn main() -> u8 needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError,
     let title = "${c.name}, ${c.role}"
     let home_url = "${c.origin}/"
     let more = head_tags(c)
+    more.push(web.Head.Tag { kind: "script", attrs: [], body: TO_WORLD.clone() })
     more.push(web.Head.Tag.script(c.script))
     let home = web.Head {
         title,

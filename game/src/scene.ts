@@ -23,8 +23,8 @@ import { createHole } from './hole';
 import { noiseTexture } from './noise';
 import { createPost } from './post';
 import { F, rs, type Sim } from './sim';
-import { createSites } from './sites';
-import { modelLoader, textureLoader, type Tier, type Url } from './textures';
+import { createSites, type Result } from './sites';
+import { breathe, modelLoader, textureLoader, type Tier, type Url } from './textures';
 import { CLUSTER, createWorlds } from './worlds';
 
 const EXPOSURE = 1.05;
@@ -36,7 +36,8 @@ export async function createScene(
     sim: Sim,
     tier: Tier,
     url: Url,
-    progress: (done: number) => void
+    progress: (done: number) => void,
+    results: Record<string, Result[]>
 ) {
     const renderer = new WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
     renderer.shadowMap.enabled = tier !== 'low';
@@ -51,13 +52,14 @@ export async function createScene(
     const model = modelLoader(gltf, url);
     let done = 0;
     const step = <T>(p: Promise<T>) => p.then((v) => (progress(++done / 3), v));
-    const [sky, worlds, sites] = await Promise.all([
+    const [sky, worlds, sites, noise] = await Promise.all([
         step(load(tier === 'high' ? 'heavens.webp' : 'heavens_2k.webp', { tile: true })),
         step(createWorlds(sim, tier, load)),
-        step(createSites(tier, load, model)),
+        step(createSites(tier, load, model, results)),
+        noiseTexture(),
     ]);
 
-    const hole = createHole(sky, noiseTexture());
+    const hole = createHole(sky, noise);
     // Nothing behind the hole shows through it.
     const shadow = new Mesh(
         new SphereGeometry(rs * 2.4, 32, 24),
@@ -175,8 +177,15 @@ export async function createScene(
     // Programs depend on what they draw into and reflect, so both must be in place, or every one is built twice.
     eye.set(0, 0, rs * 60);
     hole.update(small.copy(eye).divideScalar(rs), 0, sim.trace);
+    await breathe();
     reflect();
     seen.setScalar(Infinity);
+    for (const part of [hole.mesh, ...worlds.group.children, ...sites.group.children]) {
+        await breathe();
+        post.bind();
+        renderer.compile(part, camera, scene);
+    }
+    await breathe();
     post.bind();
     await renderer.compileAsync(scene, camera);
     renderer.setRenderTarget(null);

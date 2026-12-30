@@ -61,6 +61,14 @@ async function plain(browser) {
     assert.equal(await page.locator('#enter').isVisible(), false, 'no dead 3D button');
     for (const id of ['profile', 'experience', 'projects', 'toolkit', 'contact'])
         assert.ok(await page.locator(`#${id}`).isVisible(), id);
+    // What a panel folds behind "More" in the 3D world is all open here.
+    for (const more of await page.locator('.more').all()) {
+        assert.ok(
+            await more.locator(':scope > :not(summary)').first().isVisible(),
+            'folded text on the page'
+        );
+        assert.equal(await more.locator('summary').isVisible(), false, 'no handle on the page');
+    }
     assert.ok(await page.locator('#contact a[href^="mailto:"], .contact-mail[href^="mailto:"]').count());
     assert.ok(await page.locator('a[href="/resume"]').count());
     assert.ok(await page.locator('a[href="/learn"]').count());
@@ -73,14 +81,10 @@ const until = (page, id) =>
         timeout: 15000,
     });
 
-async function enter(page) {
-    const t = Date.now();
-    await page.locator('#enter').click();
-    await page.waitForFunction(() => document.documentElement.classList.contains('in-world'), null, {
+const inWorld = (page) =>
+    page.waitForFunction(() => document.documentElement.classList.contains('in-world'), null, {
         timeout: 40000,
     });
-    return Date.now() - t;
-}
 
 /** Real frame times over two seconds. */
 const frames = (page) =>
@@ -113,8 +117,23 @@ async function desktop(browser) {
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     const page = await context.newPage();
     const errors = pageErrors(page);
-    await page.goto(base, { waitUntil: 'networkidle' });
-    console.log(`  opened in ${await enter(page)} ms`);
+    // A visitor who touches nothing gets the world, with the name over the black hole and no long page.
+    const t = Date.now();
+    await page.goto(base);
+    assert.equal(await page.locator('#experience').isVisible(), false, 'the page waits');
+    await inWorld(page);
+    console.log(`  opened by itself in ${Date.now() - t} ms`);
+    assert.ok(await page.locator('h1').isVisible(), 'the name is the title');
+    await page.waitForFunction(() => !document.documentElement.classList.contains('is-opening'));
+    assert.equal(await page.locator('h1').isVisible(), false, 'the title is gone after the opening');
+
+    // "Read as a page" gives the whole page, and the button comes back.
+    await page.locator('[data-do=leave]').click();
+    for (const id of ['profile', 'experience', 'projects', 'toolkit', 'contact'])
+        assert.ok(await page.locator(`#${id}`).isVisible(), `${id} on the page`);
+    assert.ok(await page.locator('.more .role-list').first().isVisible(), 'the page is unfolded');
+    await page.locator('#enter').click();
+    await inWorld(page);
     await page.waitForTimeout(1500);
     console.log('  arrival', JSON.stringify(await frames(page)));
     await page.screenshot({ path: shot('world-start') });
@@ -140,7 +159,21 @@ async function desktop(browser) {
             await page.waitForTimeout(1300);
             await page.screenshot({ path: shot(`world-${id}`) });
         }
-        if (i === 4) await audit(page, 'open panel');
+        if (i === 4) {
+            const more = page.locator('.place.is-open .more');
+            assert.equal(await more.locator('.role-list').first().isVisible(), false, 'folded at first');
+            await audit(page, 'open panel');
+            await more.locator('summary').click();
+            assert.ok(await more.locator('.role-list').first().isVisible(), 'More shows the rest');
+            // The board outside plays the figures of this panel one after another.
+            const now = () => page.locator('.place.is-open .is-now').textContent();
+            const first = await now();
+            await page.locator('.place.is-open [data-do=use]').click();
+            await page.waitForFunction(
+                (old) => document.querySelector('.place.is-open .is-now').textContent !== old,
+                first
+            );
+        }
         await page.keyboard.press('Escape');
         await until(page, null);
     }
@@ -176,6 +209,13 @@ async function desktop(browser) {
     assert.equal(await page.evaluate(() => document.documentElement.classList.contains('in-world')), false);
     assert.ok(await page.locator('#experience').isVisible());
     assert.deepEqual(errors, [], 'console');
+
+    // A link to a part of the page means the page.
+    const direct = await context.newPage();
+    await direct.goto(`${base}/#projects`, { waitUntil: 'networkidle' });
+    await direct.waitForTimeout(1500);
+    assert.equal(await direct.evaluate(() => document.documentElement.className.includes('world')), false);
+    assert.ok(await direct.locator('#projects').isVisible());
     await context.close();
 }
 
@@ -188,10 +228,10 @@ async function phone(browser) {
     });
     const page = await context.newPage();
     const errors = pageErrors(page);
-    await page.goto(base, { waitUntil: 'networkidle' });
+    await page.goto(base);
     await page.screenshot({ path: shot('phone-hero') });
-    await enter(page);
-    await page.waitForTimeout(1500);
+    await inWorld(page);
+    await page.waitForFunction(() => !document.documentElement.classList.contains('is-opening'));
     await page.screenshot({ path: shot('phone-start') });
     console.log('  phone size', JSON.stringify(await frames(page)));
     assert.ok(await page.locator('#stick').isVisible(), 'touch stick');

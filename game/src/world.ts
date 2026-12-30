@@ -68,7 +68,22 @@ export async function start(
     };
     const sim = await loadSim(await (await fetch(url('game.wasm'))).arrayBuffer());
     progress(0.05);
-    const scene = await createScene(canvas, sim, tier, url, (d) => progress(0.05 + d * 0.9));
+    /** The figures each job's panel lists. Its board plays the same ones, so the page stays the only source. */
+    const figures = places.map((p) => [
+        ...document.querySelectorAll<HTMLElement>(`#${p.id} .figures [data-before]`),
+    ]);
+    const results = Object.fromEntries(
+        places.map((p, i) => [
+            p.id,
+            figures[i].map((li) => ({
+                figure: li.firstElementChild!.textContent!,
+                label: li.lastElementChild!.textContent!,
+                before: +li.dataset.before!,
+                after: +li.dataset.after!,
+            })),
+        ])
+    );
+    const scene = await createScene(canvas, sim, tier, url, (d) => progress(0.05 + d * 0.9), results);
     scene.refine()?.catch((e: unknown) => console.warn('Staying with light detail:', e));
 
     const input: Input = {
@@ -203,6 +218,8 @@ export async function start(
         }
         const article = document.getElementById(places[i].id)!;
         article.classList.add('is-open');
+        const more = article.querySelector<HTMLDetailsElement>('.more');
+        if (more) more.open = false;
         main.scrollTop = 0;
         measure();
         const title = article.querySelector<HTMLElement>('h2, h3')!;
@@ -212,6 +229,8 @@ export async function start(
     let said = '';
     function describe(f: Float32Array) {
         const text = active >= 0 ? reading(places[active].id, f) : '';
+        const list = figures[active] ?? [];
+        list.forEach((li, i) => li.classList.toggle('is-now', i === f[F.result] % list.length));
         const status = open()?.querySelector<HTMLElement>('.machine [role=status]');
         if (status && (text !== said || status.textContent !== text)) status.textContent = said = text;
     }
@@ -305,7 +324,7 @@ export async function start(
     canvas.addEventListener('webglcontextlost', () => {
         lost = true;
         cancelAnimationFrame(raf);
-        root.classList.remove('is-live');
+        root.classList.remove('is-live', 'to-world');
         if (playing) leave();
     });
 
@@ -454,25 +473,32 @@ export async function start(
                 (menu as HTMLDialogElement).close();
                 break;
             case 'leave':
-                history.back();
+                // Entered with the button: going back undoes that. Opened by itself: go on to the page.
+                if (history.state?.flying) history.back();
+                else location.hash = open()?.id ?? 'profile';
         }
     });
     addEventListener('popstate', () => playing && leave());
 
-    function enter() {
+    /** `asked`: by the button, so the browser's Back should undo it. */
+    function enter(asked: boolean) {
         if (playing) return;
         // The opening button then says so, and the page stays.
         if (lost) throw new Error('The graphics device was lost');
         playing = true;
         moved = false;
-        history.pushState({ flying: true }, '');
+        if (asked) history.pushState({ flying: true }, '');
+        opening = !input.calm;
+        root.classList.toggle('is-opening', opening);
         root.classList.add('in-world');
+        root.classList.remove('to-world');
         hud.hidden = false;
         scrollTo(0, 0);
         (document.activeElement as HTMLElement | null)?.blur();
     }
     function leave() {
-        playing = false;
+        playing = opening = false;
+        document.querySelectorAll<HTMLDetailsElement>('.more').forEach((d) => (d.open = true));
         const from = open();
         input.close = true;
         active = near = -1;

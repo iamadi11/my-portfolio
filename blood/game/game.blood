@@ -215,7 +215,7 @@ priv fn travel(mut w: World, input: Input, dt: f32) {
             let to = game.chart.stop(i, input.aspect, input.fov)
             let v = game.chart.view(to, 0.0, input.fov, input.aspect)
             let room = to.at.sub(game.chart.site(i)).len() * w.sway
-            let to_at = to.at.add(v.right.mul(std.f32.sin(since * 0.31) * room * 0.012)).add(v.up.mul(std.f32.sin(since * 0.23) * room * 0.007))
+            let to_at = to.at.add(v.right.mul(std.f32.sin(since * 0.21) * room * 0.035)).add(v.up.mul(std.f32.sin(since * 0.16) * room * 0.014))
             let k = 1.0 - std.f32.exp(-4.0 * dt)
             w.craft.set(game.flight.Pose {
                 at: w.craft.at.lerp(to_at, k),
@@ -350,6 +350,8 @@ priv fn frame(w: World, v: game.chart.View) -> Vec<f32> {
         m.rule.to_f32(), m.versions.to_f32(), m.live, m.press, if m.overloaded { 1.0 } else { 0.0 }, m.scan, m.warning,
         // picture, preview first, screen hue, lamp hue, signal, clock
         picture, if m.preview_first { 1.0 } else { 0.0 }, m.screen_hue, m.lamp_hue, m.signal, m.t,
+        // results board: which figure, seconds shown
+        m.result.to_f32(), m.shown,
     ]
     for i in 0..5u64 { out.push(w.drawers[i]) }
     for i in 0..game.machines.FRAMES { out.push(game.machines.frame_height(m, i)) }

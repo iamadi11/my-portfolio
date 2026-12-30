@@ -18,15 +18,13 @@ const tiers = process.argv.slice(2);
         const cdp = await page.context().newCDPSession(page);
         await cdp.send('Network.enable');
         cdp.on('Network.loadingFinished', (e) => (bytes += e.encodedDataLength));
-        await page.goto(BASE, { waitUntil: 'networkidle' });
-        const first = bytes;
         const t = Date.now();
-        await page.click('#enter');
+        await page.goto(BASE);
         await page.waitForFunction(() => document.documentElement.classList.contains('in-world'), null, {
             timeout: 60000,
         });
         console.log(
-            `${tier}: page ${(first / 1e3).toFixed(0)} kB, world +${((bytes - first) / 1e6).toFixed(1)} MB, opened in ${Date.now() - t} ms`
+            `${tier}: opened by itself in ${Date.now() - t} ms, ${(bytes / 1e6).toFixed(1)} MB so far`
         );
         for (const [zone, name] of ['arrival', 'career', 'projects', 'toolkit', 'contact'].entries()) {
             await page.click(`[data-zone="${zone}"]`);

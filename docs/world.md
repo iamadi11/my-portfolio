@@ -65,13 +65,21 @@ After the film curve one pass smooths stair steps (`SMOOTH` in `post.ts`).
 
 ## Tiers
 
-On the first real interaction `home.js` reads the GPU name, memory, cores and pointer type. High, balanced and low change
+Once the first picture is up `home.js` reads the GPU name, memory, cores and pointer type. High, balanced and low change
 pixel ratio, texture size, shadows, antialiasing and rock counts; low keeps the light parts. No WebGL 2: no 3D button.
 Software graphics: the button says so and the page stays a page. The Blood governor then lowers render scale while
 frames stay slow and raises it again when they do not. Visitors can pick a tier in the menu.
 
-The live picture behind the opening screen starts only after a first pointer, wheel or key event, and never with
-reduced motion, data saving, touch or the low tier.
+A visit to `/` opens in the world by itself: a script in the head marks the page `to-world` before the first paint, the
+long page stays hidden, and the flight starts when the world has loaded. A link to a part of the page (`/#projects`),
+reduced motion, data saving, a 2G or 3G line or no WebGL 2 gives the page instead, and "Read as a page" always does.
+
+## Panels, boards and traffic
+
+A panel shows a few words; the rest of its article is in `<details class="more">`, which is open on the page. The
+figures in a job's panel (`site/measures.blood`) are also what its results board plays, one at a time: the simulation
+decides which and for how long (`next_result` in `machines.blood`). `DOCKS`, `BOARDS` and `TURNS` in `sites.ts` place the
+visiting ships, the boards and the parts that turn. A ship starts its approach when a visitor comes near.
 
 ## Build
 

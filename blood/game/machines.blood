@@ -29,6 +29,10 @@ pub struct Machines {
     pub screen_hue: f32 = 24.0
     pub lamp_hue: f32 = 24.0
     pub signal: f32 = 0.0
+    /// Results boards at the jobs: whose board runs, which of its figures, and for how many seconds so far.
+    pub board: u64 = game.chart.PLACES
+    pub result: u32 = 0
+    pub shown: f32 = 0.0
 }
 
 pub fn toward(from: f32, to: f32, rate: f32, dt: f32) -> f32 {
@@ -40,6 +44,16 @@ pub fn picture(m: Machines) -> Picture {
     let preview: f32 = if m.preview_first { 0.7 } else { 2.4 }
     let full: f32 = if m.preview_first { 2.2 } else { 1.2 }
     if m.loading >= full { .Sharp } else if m.loading >= preview { .Coarse } else { .Empty }
+}
+
+/// Seconds a results board gives each figure.
+const RESULT: f32 = 6.5
+
+/// Opening a job starts its board from the first figure. Using it again brings the next.
+priv fn next_result(mut m: Machines, place: u64) {
+    m.result = if m.board == place { m.result + 1 } else { 0 }
+    m.board = place
+    m.shown = 0.0
 }
 
 /// The one thing each place does when used. False when it only opens its panel.
@@ -59,6 +73,9 @@ pub fn act(mut m: Machines, place: u64) -> bool {
         m.screen_hue += 97.0
     } else if place == game.layout.JOB_CASHFREE_PAYMENTS {
         m.rule = (m.rule + 1) % 3
+        next_result(mut m, place)
+    } else if place == game.layout.JOB_MORESAND_TECHNOLOGIES || place == game.layout.JOB_TATA_1MG {
+        next_result(mut m, place)
     } else if place == game.layout.CONTACT {
         m.signal = 1.0
     } else {
@@ -79,6 +96,11 @@ pub fn step(mut m: Machines, dt: f32) {
     m.loading = std.f32.min(9.0, m.loading + dt)
     m.lamp_hue = toward(m.lamp_hue, m.screen_hue, 2.2, dt)
     m.signal = std.f32.max(0.0, m.signal - dt * 0.35)
+    m.shown += dt
+    if m.shown >= RESULT {
+        m.shown = 0.0
+        m.result += 1
+    }
 }
 
 /// Height of one frame bar: a long task stretches a single frame.
@@ -123,4 +145,20 @@ test "only an overloaded frame raises the warning" {
         peak = std.f32.max(peak, m.warning)
     }
     assert peak > 0.9
+}
+
+test "a results board starts at its first figure, moves on by itself and on request" {
+    let m = Machines {}
+    assert act(mut m, game.layout.JOB_TATA_1MG)
+    assert m.result == 0 && m.shown == 0.0
+    let t: f32 = 0.0
+    while t < RESULT + 0.1 {
+        step(mut m, 0.05)
+        t += 0.05
+    }
+    assert m.result == 1 && m.shown < 0.2
+    let _ = act(mut m, game.layout.JOB_TATA_1MG)
+    assert m.result == 2 && m.shown == 0.0
+    let _ = act(mut m, game.layout.JOB_MORESAND_TECHNOLOGIES)
+    assert m.result == 0 && m.board == game.layout.JOB_MORESAND_TECHNOLOGIES
 }

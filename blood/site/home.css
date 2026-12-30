@@ -101,7 +101,14 @@ dt { font-weight: 650; }
 .kit dd { color: var(--quiet); }
 .contact-mail { font-size: clamp(1.45rem, 0.8rem + 3.2vw, 3.4rem); font-stretch: 115%; font-weight: 650; line-height: 1.15; }
 .colophon > * + * { margin-top: 0.7rem; }
-.machine, .panel-close { display: none; }
+.machine, .panel-close, .brief, .more > summary { display: none; }
+
+/* A visit that opens in the 3D world: only the opening screen until it does. The button keeps one size and says how far it is. */
+.to-world :is(.section, .hero-way) { display: none; }
+:is(.to-world, .is-opening) #enter { min-width: 15.5rem; }
+.to-world #enter[hidden] { display: inline-flex !important; visibility: hidden; }
+@keyframes drift { from { scale: 1.07; } }
+.to-world .poster img { animation: drift 9s cubic-bezier(0.2, 0.6, 0.3, 1); }
 
 /* In flight: dark plates, hairlines, and one amber, the disc's. */
 .hud, .in-world { --plate: rgb(11 12 16 / 0.94); --line: rgb(236 229 213 / 0.2); --dim: #b9b3a7; --rail: 3.25rem; }
@@ -171,9 +178,16 @@ dt { font-weight: 650; }
 .in-world #world { cursor: grab; }
 .in-world #world:active { cursor: grabbing; }
 .in-world main { display: none; }
+/* The name stays over the black hole while the opening flies towards it. */
+.in-world.is-opening main, .in-world.is-opening .hero { display: flex; }
+.in-world.is-opening .hero { position: fixed; inset: 0; pointer-events: none; animation: title 6.2s both; }
+.is-opening :is(.hero-way, .panel-close, .stick) { display: none !important; }
+/* Keeps its room, so the name stays where it was when the flight starts. */
+.is-opening .hero-acts { visibility: hidden; }
+@keyframes title { 75% { opacity: 1; } to { opacity: 0; } }
 /* The open article is lifted out of the page and becomes the panel. */
 .in-world.has-panel main {
-    position: fixed; z-index: 5; display: block; inset: calc(var(--rail) + 8vh) 1.5rem auto auto; max-height: 70vh; width: min(30rem, 42vw); overflow: auto; overscroll-behavior: contain;
+    position: fixed; z-index: 5; display: block; inset: calc(var(--rail) + 8vh) 1.5rem auto auto; max-height: 76vh; width: min(30rem, 42vw); overflow: auto; overscroll-behavior: contain;
     border-left: 1px solid var(--lamp); background: var(--plate); font-size: 0.98rem; line-height: 1.55; scrollbar-width: thin; scrollbar-color: #55534e transparent;
     --rust: var(--lamp); --quiet: var(--dim); --rule: #34353c; animation: arrive 0.45s cubic-bezier(0.2, 0.8, 0.3, 1);
 }
@@ -201,11 +215,32 @@ dt { font-weight: 650; }
 .in-world .acts .act-main { color: #221a10; }
 .in-world .panel-close { position: sticky; z-index: 1; top: 0; float: right; display: block; min-height: 2.75rem; margin: 1.25rem 0.6rem 0 0; padding: 0 1.15rem; border: 0; background: #0b0c10; color: var(--dim); font-size: 0.9rem; font-weight: 550; cursor: pointer; }
 .in-world .panel-close:hover { color: var(--lamp); }
-.in-world .machine { display: block; margin-bottom: 1.4rem; padding: 1.1rem 0 0.6rem; border-block: 1px solid var(--rule); }
-.in-world .machine p { margin-top: 0.75rem; min-height: 3.1em; }
+.in-world .machine { display: block; margin-bottom: 1.1rem; padding: 0.9rem 0; border-block: 1px solid var(--rule); }
+.in-world .machine p { margin-top: 0.6rem; }
+.in-world .project .machine p { min-height: 3.1em; }
 .in-world .project dl > div, .in-world .kit dl > div { display: block; padding: 0.75rem 0; }
 .in-world .project dt { color: var(--quiet); font-size: 0.875rem; font-weight: 500; }
 .in-world .kit dd:not(:empty) { font-size: 0.9rem; }
+.in-world .page-only { display: none; }
+.in-world .machine p:empty { display: none; }
+.in-world .brief { display: block; }
+.in-world .brief > * + * { margin-top: 0.8rem; }
+.figures { display: grid; grid-template-columns: repeat(auto-fill, minmax(7.6rem, 1fr)); gap: 0 1rem; }
+.figures li { padding: 0.5rem 0 0.6rem; border-top: 1px solid var(--rule); transition: border-color 0.4s; }
+.figures b { display: block; font-size: 1.25rem; font-stretch: 112%; font-weight: 650; line-height: 1.3; white-space: nowrap; transition: color 0.4s; }
+.figures span { color: var(--quiet); font-size: 0.9rem; line-height: 1.3; }
+/* The one the board outside is playing. */
+.figures .is-now { border-color: var(--lamp); }
+.figures .is-now b { color: var(--lamp); }
+.in-world .brief .role-title { font-size: 1rem; }
+.in-world .brief .role-title + .role-title { margin-top: 0.1rem; }
+.in-world .more { margin-top: 0.5rem; }
+.in-world .more > summary { display: flex; align-items: center; width: fit-content; min-height: 2.75rem; color: var(--dim); font-weight: 600; list-style: none; cursor: pointer; }
+.in-world .more > summary::-webkit-details-marker { display: none; }
+.in-world .more > summary::after { content: '+'; margin-left: 0.6rem; color: var(--lamp); font-size: 1.3rem; }
+.in-world .more[open] > summary::after { content: '−'; }
+.in-world .more > summary:hover { color: var(--lamp); }
+.in-world .more > summary + .role:last-child .role-title { display: none; }
 
 @media (max-width: 60rem) {
     .hud [data-zone] { min-width: 0; font-size: 0.9rem; font-stretch: 100%; }
@@ -228,6 +263,7 @@ dt { font-weight: 650; }
     .menu { padding: 1.25rem; }
     .tie { box-shadow: 1px 0 rgb(0 0 0 / 0.6); }
     .in-world .section { padding-inline: 1.25rem; }
+    :is(.to-world, .is-opening) .hero-text { padding-bottom: calc(3.25rem + 2rem + env(safe-area-inset-bottom)); }
     .in-world :is(.place h2, .place h3) { font-size: 1.75rem; }
     .in-world.has-panel main { inset: auto 0 calc(var(--rail) + 1px + env(safe-area-inset-bottom)); width: auto; max-height: 52%; border: 0; border-top: 1px solid var(--lamp); }
     @keyframes arrive { from { translate: 0 3rem; opacity: 0; } }

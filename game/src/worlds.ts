@@ -27,7 +27,7 @@ import {
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 import { worlds, type Sim } from './sim';
-import type { LoadTexture, Tier } from './textures';
+import { breathe, type LoadTexture, Tier } from './textures';
 
 /** The young stars in the nebula: the cool light opposite the disc's warm one. */
 export const CLUSTER = new Vector3(0.86, 0.16, 0.3).normalize();
@@ -186,7 +186,7 @@ function shaped(sim: Sim, kind: number, detail: number) {
  * The moon: a ball with its pole at the base, so the ground visitors walk the eye over gets the finest mesh and the far
  * side the coarsest. Colour follows height: dark lava in the low plains, pale dust on the rims.
  */
-function moonShape(sim: Sim, around: number) {
+async function moonShape(sim: Sim, around: number) {
     const step = (Math.PI * 2) / around;
     const at: number[] = [0, 1, 0];
     for (
@@ -205,7 +205,9 @@ function moonShape(sim: Sim, around: number) {
             faces.push(k + i, k + around + i, k + next, k + next, k + around + i, k + around + next);
     }
     const dirs = Float32Array.from(at);
+    await breathe();
     const r = sim.rockShape(6, dirs);
+    await breathe();
     const tint = new Float32Array(dirs.length);
     for (let i = 0; i < r.length; i++) {
         for (let k = 0; k < 3; k++) dirs[i * 3 + k] *= r[i];
@@ -218,6 +220,7 @@ function moonShape(sim: Sim, around: number) {
     g.setAttribute('position', new BufferAttribute(dirs, 3));
     g.setAttribute('color', new BufferAttribute(tint, 3));
     g.setIndex(new BufferAttribute(Uint32Array.from(faces), 1));
+    await breathe();
     g.computeVertexNormals();
     return g;
 }
@@ -316,12 +319,13 @@ export async function createWorlds(sim: Sim, tier: Tier, load: LoadTexture) {
     ]);
     const detail = { high: [128, 96], balanced: [96, 64], low: [64, 40] }[tier];
     const turning: ShaderMaterial[] = [];
-    worlds.forEach((w) => {
+    for (const w of worlds) {
+        await breathe();
         const at = new Vector3(...(w.at as [number, number, number]));
         if (w.id === 'moon') {
             const ground = rockMaterial(regolith, 9, '#c4c7cc', true);
             ground.vertexColors = true;
-            const moon = new Mesh(moonShape(sim, { high: 320, balanced: 256, low: 160 }[tier]), ground);
+            const moon = new Mesh(await moonShape(sim, { high: 320, balanced: 256, low: 160 }[tier]), ground);
             moon.scale.setScalar(w.radius);
             const many = { high: 1200, balanced: 700, low: 300 }[tier];
             for (const m of [moon, stones(sim, many, w.radius, rockMaterial(stone, 2.5, '#ffffff', true))]) {
@@ -329,7 +333,7 @@ export async function createWorlds(sim: Sim, tier: Tier, load: LoadTexture) {
                 m.receiveShadow = m.castShadow = true;
                 group.add(m);
             }
-            return;
+            continue;
         }
         const look = LOOKS[w.id];
         const skin = planet(look, maps[['giant', 'desert', 'ice'].indexOf(w.id)] as Texture);
@@ -343,7 +347,7 @@ export async function createWorlds(sim: Sim, tier: Tier, load: LoadTexture) {
         );
         air.position.copy(at);
         group.add(ball, air);
-    });
+    }
 
     // Asteroids, where Blood says they are.
     const list = sim.rocks();
@@ -359,7 +363,8 @@ export async function createWorlds(sim: Sim, tier: Tier, load: LoadTexture) {
         new Matrix4(),
     ];
     const tints = Float32Array.from({ length: list.length / 8 }, (_, i) => 0.7 + ((i * 3.016) % 1) * 0.6);
-    const field = (kind: number, detail: number, most: number) => {
+    const field = async (kind: number, detail: number, most: number) => {
+        await breathe();
         const mesh = new InstancedMesh(shaped(sim, kind, detail), stoneSkin, most);
         mesh.instanceMatrix.setUsage(DynamicDrawUsage);
         mesh.instanceColor = new InstancedBufferAttribute(new Float32Array(most * 3), 3);
@@ -371,11 +376,13 @@ export async function createWorlds(sim: Sim, tier: Tier, load: LoadTexture) {
         return mesh;
     };
     // The full shape for rocks that look big, a light one for the rest.
-    const fields = kinds.map((at, kind) => ({
-        at,
-        near: field(kind, { high: 18, balanced: 13, low: 8 }[tier], at.length),
-        far: field(kind, 5, at.length),
-    }));
+    const fields: { at: number[]; near: InstancedMesh; far: InstancedMesh }[] = [];
+    for (const [kind, at] of kinds.entries())
+        fields.push({
+            at,
+            near: await field(kind, { high: 18, balanced: 13, low: 8 }[tier], at.length),
+            far: await field(kind, 5, at.length),
+        });
 
     // Dust: short lines that stretch with speed, in a box that travels with you.
     const N = { high: 900, balanced: 600, low: 300 }[tier];
