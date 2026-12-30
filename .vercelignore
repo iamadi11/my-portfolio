@@ -3,7 +3,7 @@
 .env*
 # docs stays local except the course's learning graph, which /learn reads at build time.
 docs/*
-!docs/system-design/
+!docs/system-design
 docs/system-design/*
 !docs/system-design/CURRICULUM.md
 assets-src
@@ -12,11 +12,11 @@ graphify-out
 .cursor
 # Local tooling stays off the build. The course figures import the anatomy kit, so that one file is uploaded.
 .claude/*
-!.claude/skills/
+!.claude/skills
 .claude/skills/*
-!.claude/skills/anatomy/
+!.claude/skills/anatomy
 .claude/skills/anatomy/*
-!.claude/skills/anatomy/kit/
+!.claude/skills/anatomy/kit
 .claude/skills/anatomy/kit/*
 !.claude/skills/anatomy/kit/iso-kit.ts
 !.claude/skills/anatomy/kit/iso.css
