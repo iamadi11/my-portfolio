@@ -210,8 +210,13 @@ async function moonShape(sim: Sim, around: number) {
             faces.push(k + i, k + around + i, k + next, k + next, k + around + i, k + around + next);
     }
     const dirs = Float32Array.from(at);
-    await breathe();
-    const r = sim.rockShape(6, dirs);
+    // In slices, so the page can answer in between.
+    const r = new Float32Array(dirs.length / 3);
+    const slice = Math.ceil(r.length / 6);
+    for (let i = 0; i < r.length; i += slice) {
+        await breathe();
+        r.set(sim.rockShape(6, dirs.subarray(i * 3, (i + slice) * 3)), i);
+    }
     await breathe();
     const tint = new Float32Array(dirs.length);
     for (let i = 0; i < r.length; i++) {
@@ -332,6 +337,7 @@ export async function createWorlds(sim: Sim, tier: Tier, load: LoadTexture) {
             ground.vertexColors = true;
             const moon = new Mesh(await moonShape(sim, { high: 320, balanced: 256, low: 160 }[tier]), ground);
             moon.scale.setScalar(w.radius);
+            await breathe();
             const many = { high: 1200, balanced: 700, low: 300 }[tier];
             for (const m of [moon, stones(sim, many, w.radius, rockMaterial(stone, 2.5, '#ffffff', true))]) {
                 m.position.copy(at);
@@ -355,7 +361,9 @@ export async function createWorlds(sim: Sim, tier: Tier, load: LoadTexture) {
     }
 
     // Asteroids, where Blood says they are.
+    await breathe();
     const list = sim.rocks();
+    await breathe();
     const kinds = Array.from({ length: 6 }, (): number[] => []);
     const share = { high: 1, balanced: 0.7, low: 0.45 }[tier];
     for (let i = 0; i < list.length / 8; i++) if ((i * 0.618) % 1 < share) kinds[list[i * 8 + 7]].push(i * 8);
