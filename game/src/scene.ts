@@ -24,7 +24,7 @@ import { noiseTexture } from './noise';
 import { createPost } from './post';
 import { F, rs, type Sim } from './sim';
 import { createSites } from './sites';
-import { textureLoader, type Tier, type Url } from './textures';
+import { modelLoader, textureLoader, type Tier, type Url } from './textures';
 import { CLUSTER, createWorlds } from './worlds';
 
 const EXPOSURE = 1.05;
@@ -42,18 +42,19 @@ export async function createScene(
     renderer.shadowMap.enabled = tier !== 'low';
     renderer.shadowMap.type = PCFShadowMap;
     renderer.info.autoReset = false;
-    const post = createPost(renderer, { high: 4, balanced: 4, low: 0 }[tier]);
+    const post = createPost(renderer, { high: 4, balanced: 2, low: 0 }[tier]);
 
     const scene = new Scene();
     const camera = new PerspectiveCamera(50, 1, 0.3, 9000);
     const load = textureLoader(renderer, url);
     const gltf = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+    const model = modelLoader(gltf, url);
     let done = 0;
     const step = <T>(p: Promise<T>) => p.then((v) => (progress(++done / 3), v));
     const [sky, worlds, sites] = await Promise.all([
         step(load(tier === 'high' ? 'heavens.webp' : 'heavens_2k.webp', { tile: true })),
         step(createWorlds(sim, tier, load)),
-        step(createSites(tier, load, gltf, url)),
+        step(createSites(tier, load, model)),
     ]);
 
     const hole = createHole(sky, noiseTexture());
@@ -78,7 +79,7 @@ export async function createScene(
         near: 1,
         far: 420,
     });
-    const cluster = new DirectionalLight('#b9cfff', 1.9);
+    const cluster = new DirectionalLight('#b9cfff', 0.7);
     cluster.position.copy(CLUSTER);
     // The visitor's own floodlights, off to one side so shapes keep their shading.
     const flood = new DirectionalLight('#fff1e0', 0);
@@ -101,7 +102,7 @@ export async function createScene(
         light = next;
         scene.add(hole.mesh);
     }
-    scene.environmentIntensity = 2.6;
+    scene.environmentIntensity = 1.6;
 
     const eye = new Vector3();
     const look = new Vector3();
@@ -125,7 +126,7 @@ export async function createScene(
         worlds.update(eye, f[F.clock], dt);
         sites.update(f, eye);
 
-        disc.intensity = 5.2 * f[F.light];
+        disc.intensity = 8 * f[F.light];
         // The shadow box travels with the visitor, in whole steps so its edges do not crawl.
         disc.target.position
             .copy(eye)
@@ -141,7 +142,7 @@ export async function createScene(
             .copy(eye)
             .addScaledVector(small.set(-look.z, 0, look.x).normalize(), -0.75)
             .addScaledVector(camera.up, 0.6);
-        flood.intensity = sites.indoors(eye) ? 0 : 1.5;
+        flood.intensity = sites.indoors(eye) ? 0 : 0.4;
         if (f[F.rush] < 0.4 && eye.distanceTo(seen) > 260) reflect();
 
         renderer.info.reset();
@@ -171,7 +172,14 @@ export async function createScene(
         }
     }
 
+    // Programs depend on what they draw into and reflect, so both must be in place, or every one is built twice.
+    eye.set(0, 0, rs * 60);
+    hole.update(small.copy(eye).divideScalar(rs), 0, sim.trace);
+    reflect();
+    seen.setScalar(Infinity);
+    post.bind();
     await renderer.compileAsync(scene, camera);
+    renderer.setRenderTarget(null);
     return {
         draw,
         resize,

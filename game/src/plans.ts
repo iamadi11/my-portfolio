@@ -26,7 +26,10 @@ const Q = Math.PI / 2;
 const WARM = '#ffd2a0';
 const RED = '#ff4a30';
 const COOL = '#a8d4ff';
-const RUST = '#a9744f';
+const RUST = '#8d7a6c';
+
+/** `halo` and `ihab` were modelled nose down; this much pitch lays them level. */
+const LEVEL = -0.43;
 
 /** A straight girder of `n` truss sections, 15.2 m each, centred. */
 function girder(put: Put, n: number, x: number, y: number, z: number, way: 'x' | 'y' | 'z', tint?: string) {
@@ -36,6 +39,11 @@ function girder(put: Put, n: number, x: number, y: number, z: number, way: 'x' |
         else if (way === 'y') put('truss', x, y + d, z, { rx: Q, tint });
         else put('truss', x, y, z + d, { tint });
     }
+}
+
+/** The light truss that carries a row of wings: two small sections end to end. */
+function crossbar(put: Put, x: number, y: number, z: number) {
+    for (const s of [-1, 1]) put('truss', x + s * 4.5, y, z, { ry: Q, s: 0.6 });
 }
 
 /** Lit windows along a module. */
@@ -54,10 +62,10 @@ export const PLANS: Record<string, Plan> = {
             put('array', s * 71, -21, 0, { rz: Q });
             put('array', s * 56, 22, 0, { rz: Q });
             put('array', s * 56, -21, 0, { rz: Q });
-            put('radiator', s * 34, -10, 8, { ry: s * Q });
-            put('radiator', s * 34, 12, -6, { ry: -s * Q });
-            put('rack', s * 26, 7.6, 1);
-            put('pallet', s * 45, -5, 3, { rx: 0.2 });
+            put('radiator', s * 34, -2.8, 8, { ry: s * Q });
+            put('radiator', s * 34, 4.8, -6, { ry: -s * Q });
+            put('rack', s * 26, 5.1, 1);
+            put('pallet', s * 45, -2.4, 3, { rx: 0.2 });
             lamp(s * 79, 1, 0, 0.7, RED, true);
             lamp(s * 63.5, 42, 0, 0.5, RED, true);
             put('port', s * 11, 0.9, 16.2, { ry: Q, s: 1.6 });
@@ -155,104 +163,103 @@ export const PLANS: Record<string, Plan> = {
 
     // Cashfree Payments: a checkpoint with three gates across one lane.
     'job-cashfree-payments'(put, lamp) {
+        // Two posts a side stand between the corner nodes; the leaves in sites.ts slide on the +x face of the frame.
         for (const x of [-26, 0, 26]) {
             for (const s of [-1, 1]) {
-                put('truss', x, s * 13, 0, {});
-                put('truss', x, 0, s * 11.5, { rx: Q, s: 1.05 });
+                put('truss', x, s * 13, 0);
+                for (const y of [-5.6, 5.6]) put('truss', x, y, s * 12, { rx: Q, s: 0.75 });
+                for (const z of [-12, 12]) put('node3', x, s * 13, z, { s: 0.85 });
             }
-            for (const y of [-1, 1]) for (const z of [-1, 1]) put('node3', x, y * 13, z * 12, { s: 0.85 });
-            lamp(x, 17.6, 0, 0.6, RED, true);
-            for (const z of [-8, 8]) lamp(x, 8.9, z, [0.3, 0.16, 3], WARM);
+            lamp(x, 17.2, 0, 0.5, RED, true);
+            for (const z of [-5, 5]) lamp(x, 8.95, z, [0.3, 0.16, 3], WARM);
         }
-        girder(put, 4, 0, 17.5, -11, 'x');
-        girder(put, 4, 0, -17.5, -11, 'x');
-        put('halo', -13, 21, -11, { ry: Q });
-        put('ihab', -4.5, 21, -11, { ry: Q });
-        put('lab', 6, 21, -11);
-        put('cupola', 6, 18, -8.4, { rx: Q });
-        put('columbus', 14, 21, -11, { ry: Q });
-        put('array', -34, 26, -14, { rz: 0.2 });
-        put('array', 36, 27, -14, { rz: -0.15 });
-        put('relay', 4, -26, -14, { s: 0.6, ry: 0.4 });
-        put('radiator', -14, -24, -12);
-        windows(lamp, 0, 21.6, -8.3, 12, 2.1);
+        girder(put, 4, 0, 17.5, -12, 'x');
+        girder(put, 4, 0, -17.5, -12, 'x');
+        // The control room rides on the upper girder.
+        put('halo', -13, 22.2, -12, { ry: Q, rx: LEVEL });
+        put('ihab', -5.5, 22.2, -12, { ry: Q, rx: LEVEL });
+        put('lab', 3, 22.2, -12);
+        put('columbus', 11.7, 22.2, -12, { ry: Q });
+        for (const s of [-1, 1]) {
+            put('joint', s * 33, 17.5, -12, { ry: Q });
+            put('irosa', s * 33, 30.2, -12, { rz: Q });
+        }
+        windows(lamp, 3, 22.8, -9.7, 5, 1.6);
     },
 
     // Moresand: the old station still docked to the one replacing it.
     'job-moresand-technologies'(put, lamp) {
+        // The old station: two hulls nose to tail and a third hung below, their wings run out.
         const old = { tint: RUST };
-        put('zvezda', -30, -6, -8, { ry: 0.5, s: 1.2, ...old });
-        put('mlm', -34, 11, -10, { ry: 1.9, s: 1.1, ...old });
-        put('zarya', -20, -10, 2, { ry: 0.9, s: 1.2, ...old });
-        put('truss', -26, 3, -5, { ry: 0.6, rz: 0.12, ...old });
-        put('truss', -38, 1, -16, { ry: 0.9, rz: 0.3, ...old });
-        put('radiator', -46, 6, -10, { ry: 1.1, rz: 0.2, ...old });
-        put('tower', -28, -15, -6, { rz: 2.9, ...old });
-        put('crate', -21, 5, 4, { rx: 0.7, ...old });
-        put('crate3', -18, 8, 6, { rz: 0.5, ...old });
-        // New
+        put('zvezda', -22.7, 0, -4, { rx: Q, ...old });
+        put('mlm', -35, -7.2, -4, { ry: Q, ...old });
+        put('zarya', -34.8, 0, -4, { rx: Q, ...old });
+        // The new one: a row of modules sits on its girder.
         girder(put, 3, 17, 0, -4, 'x');
-        put('halo', 5, 8, -4, { ry: Q });
-        put('ihab', 13.4, 8, -4, { ry: Q });
-        put('node', 21.5, 8, -4);
-        put('lab', 30, 8, -4);
-        put('hangar', 21.5, 14, -4);
-        put('jem', 21.5, 8, 5, { s: 0.95 });
-        put('bus', 10, -8, -4);
-        put('irosa', 14, 24, -10, { rz: Q });
-        put('irosa', 24, 24, -10, { rz: Q });
-        put('irosa', 34, 24, -10, { rz: Q });
-        put('radiator', 26, -14, -6, { ry: 0.3 });
-        put('dish', 38, 16, -2, { s: 0.3, rx: 0.9, ry: 0.7 });
+        put('halo', 5, 4.9, -4, { ry: Q, rx: LEVEL });
+        put('ihab', 12.4, 4.9, -4, { ry: Q, rx: LEVEL });
+        put('node', 19.6, 4.7, -4);
+        put('lab', 28, 4.7, -4);
+        put('jem', 19.6, 4.7, 3.6);
+        // Three wings share one cross truss.
+        for (const x of [20, 28]) put('port', x, 7.6, -4, { rz: Q, s: 2 });
+        crossbar(put, 24, 9.6, -4);
+        for (const x of [16.6, 24, 31.4]) put('irosa', x, 21.2, -4, { rz: Q });
+        put('dish', 37, 6.4, -4, { s: 0.22, ry: 0.7 });
         // The bridge between them
-        put('boom', -9, 1, 0, { ry: Q });
-        put('boom', -9, 4, 0, { ry: Q });
-        put('port', -1, 2.4, 0, { s: 1.8 });
-        windows(lamp, 12, 9, -1.1, 8, 1.5);
-        windows(lamp, 30, 8.8, -1.4, 5, 1.5);
-        for (let i = 0; i < 5; i++) lamp(-16 + i * 3.4, 5.2, 0, [1.6, 0.1, 0.1], WARM);
-        lamp(-34, 21, -10, 0.5, RED, true);
-        lamp(40, 24, -4, 0.5, COOL, true);
+        for (const y of [-1.2, 1.2]) put('boom', -10.5, y, -4, { ry: Q });
+        put('port', -15.2, 0, -4, { s: 1.8 });
+        put('port', -5.9, 0, -4, { s: 1.8 });
+        windows(lamp, 28, 5.3, -1.75, 5, 1.6);
+        for (let i = 0; i < 4; i++) lamp(-14 + i * 2.4, 1.5, -4, [1.2, 0.1, 0.1], WARM);
+        lamp(-25, 16.4, -4, 0.4, RED, true);
+        lamp(24, 31.8, -4, 0.4, COOL, true);
     },
 
     // Tata 1mg: one spine, many bays, parcels always moving.
     'job-tata-1mg'(put, lamp) {
         girder(put, 5, 0, 0, -4, 'x');
-        ['columbus', 'pmm', 'jem', 'columbus', 'pmm', 'jem'].forEach((part, i) => {
-            const x = -31 + i * 12.4;
-            const flat = part === 'pmm' ? Q : 0;
-            put('node3', x, 8.4, -4, { rx: Q });
-            put(part, x, 16.6, -4, { rx: Q, ry: flat });
-            put('rack', x, -7.6, -2.4);
-            put('rack', x, -13.4, -2.4);
-            for (let k = 0; k < 4; k++)
-                put(k % 2 ? 'crate' : 'crate2', x + (k - 1.5) * 1.5, -10 - (k % 3) * 3, 0.6, { s: 1.1 });
-            lamp(x, 11.8, -1, [1.6, 0.12, 0.2], WARM);
-            lamp(x, -4.9, 0, [3.6, 0.12, 0.16], COOL);
-        });
-        put('tower', 0, 7, 4);
-        put('habitat', 1, 15, 6, { ry: 0.3 });
-        put('array', -46, 14, -10, { rz: 1.2 });
-        put('array', 47, 14, -10, { rz: -1.2 });
-        put('radiator', -44, -10, -8, { ry: 0.2 });
-        put('radiator', 44, -10, -8, { ry: Math.PI });
-        put('hangar', 40, 3, 2, { s: 1.3 });
-        put('lock', -40, 3, 2, { s: 1.2 });
-        lamp(-60, 30, -10, 0.6, RED, true);
-        lamp(60, 30, -10, 0.6, RED, true);
+        // Bays stand on the spine through a port and a node; the relay dish has the middle.
+        for (const [part, x, y] of [
+            ['jem', -29, 16.4],
+            ['columbus', -17, 13.9],
+            ['pmm', 7, 13.8],
+            ['jem', 19, 16.4],
+        ] as const) {
+            put('port', x, 2.9, -4, { rz: Q, s: 2 });
+            put('node3', x, 6.9, -4, { rx: Q });
+            put(part, x, y, -4, part === 'pmm' ? { rz: Q } : { rx: Q });
+            lamp(x, 2.7, -2.7, [2.4, 0.12, 0.16], WARM);
+        }
+        put('dish', -5, 9.2, -4, { s: 0.37, ry: 0.6 });
+        // Stores: rack pairs bolted to both sides of a mast.
+        for (const [x, rows] of [
+            [-23, 3],
+            [13, 2],
+        ]) {
+            put('truss', x, -9.8, -4, { rx: Q });
+            for (let k = 0; k < rows; k++)
+                for (const s of [-1, 1]) put('rack', x + s * 3.4, -5.6 - k * 5.4, -2.6, { ry: Math.PI });
+            lamp(x, -17.6, -4, 0.4, RED, true);
+        }
+        for (const s of [-1, 1]) {
+            put('joint', s * 40.4, 0, -4, { ry: Q });
+            put('array', s * 40.4, 21.4, -4, { rz: Q });
+            put('array', s * 40.4, -21.4, -4, { rz: Q });
+        }
     },
 
     // o9 Solutions: survey masts among the asteroids.
     'job-o9-solutions'(put, lamp) {
         [
             [-24, 3, -8],
-            [-8, 4, -14],
+            [0, 4, -14],
             [8, 3, -10],
             [24, 2, -4],
         ].forEach(([x, n, z], i) => {
             girder(put, n, x, (n - 3) * 7.5, z, 'y');
             put('port', x, (n - 3) * 7.5 + n * 7.6 + 0.6, z, { rz: Q, s: 2 });
-            put('dish', x, (n - 3) * 7.5 + n * 7.6 + 5, z, { s: 0.26, rx: 0.8, ry: i * 1.4 });
+            put('dish', x, (n - 3) * 7.5 + n * 7.6 + 5, z, { s: 0.26, ry: i * 1.4 });
             put('pallet', x + 3.6, -4 + i * 3, z + 2, { rz: Q });
             put('pallet', x + 3.6, -14 + i * 4, z + 2, { rz: Q });
             lamp(x, (n - 3) * 7.5 + n * 7.6 + 10.6, z, 0.5, RED, true);
@@ -265,7 +272,7 @@ export const PLANS: Record<string, Plan> = {
         put('lab', -19, -14, 2, { ry: 0.3 });
         put('probe', 14, 14, 12, { ry: 0.7, rz: 0.2 });
         put('probe', -34, 16, 8, { ry: 2.4, rz: -0.3 });
-        put('irosa', 32, -14, -8, { rz: 0.3 });
+        put('irosa', 33.6, -20, -8);
         windows(lamp, -19, -13.2, 4.8, 5, 1.6);
     },
 
@@ -274,18 +281,17 @@ export const PLANS: Record<string, Plan> = {
         put('dish', 0, 10, -8, { s: 0.92, ry: 0.5 });
         put('dish', -34, 1, -34, { s: 0.5, ry: 0.5 });
         put('dish', -50, -2, -48, { s: 0.5, ry: 0.5 });
-        put('habitat', -18, -3.6, 8, { ry: 0.5, s: 1.15 });
-        put('habitat', -27, -4, 0, { ry: 1.4 });
-        put('jem', -12, -3.4, 0, { ry: 0.9 });
+        put('habitat', -18, -3.9, 8, { ry: 0.5, s: 1.15 });
+        put('habitat', -27, -4.6, 0, { ry: 1.4 });
+        put('jem', -12, -4.5, 0, { ry: 0.9 });
         put('rover', 9, -4.4, 16, { ry: 2.2 });
-        put('crate', -8, -4.8, 14);
-        put('crate2', -6, -5.1, 15, { ry: 0.8 });
-        put('crate3', -9, -5, 17, { ry: 0.3 });
+        put('crate', -8, -5.4, 14);
+        put('crate2', -6, -5.7, 15, { ry: 0.8 });
+        put('crate3', -9, -5.6, 17, { ry: 0.3 });
         put('truss', 17, 0, -12, { rx: Q });
         put('irosa', 17, 9, -12, { ry: 0.6 });
-        put('cabinet', -3, -5, 12, { s: 1.8 });
-        windows(lamp, -17, -2.8, 11.4, 4, 1.6, -0.8);
-        for (let i = 0; i < 8; i++) lamp(4 + i * 1.4, -5.6, 26 - i * 5, 0.16, WARM);
+        windows(lamp, -18.4, -3.2, 10.97, 2, 1.6, -0.87);
+        for (let i = 0; i < 8; i++) lamp(4 + i * 1.4, -5.9, 26 - i * 5, 0.16, WARM);
         lamp(0, 27.6, -8, 0.5, RED, true);
         lamp(17, 8, -12, 0.3, RED, true);
     },
@@ -295,48 +301,47 @@ export const PLANS: Record<string, Plan> = {
         put('lab', -26, 0, 0);
         put('node', -18.6, 0, 0);
         put('port', -14.6, 0, 0, { s: 1.8 });
-        put('hangar', -26, 6.4, 0);
-        put('irosa', -30, 17, -4, { rz: Q });
-        put('irosa', -22, 17, -4, { rz: Q });
+        crossbar(put, -26, 3.7, 0);
+        for (const x of [-31.5, -20.5]) put('irosa', x, 15.2, 0, { rz: Q });
         put('node3', 18, 0, 0, { ry: Q });
         put('port', 14.4, 0, 0, { s: 1.8 });
-        put('halo', 25, 0, 0, { ry: Q });
-        put('tower', 25, 7, 0);
-        put('radiator', 30, -8, -5);
-        put('radiator', -34, -8, -5, { ry: Math.PI });
-        put('dish', 25, 15, 0, { s: 0.22, rx: 0.7, ry: 1 });
-        windows(lamp, -26, 0.6, 2.6, 5, 1.6);
-        windows(lamp, 25, 0.8, 2.9, 4, 1.6);
-        lamp(-26, 28, -4, 0.35, RED, true);
-        lamp(25, 20, 0, 0.35, RED, true);
+        put('halo', 25, 0, 0, { ry: Q, rx: LEVEL });
+        put('dish', 18, 7, 0, { s: 0.27, ry: 1 });
+        put('jem', 18, -8, 0, { rx: Q });
+        put('pmm', -18.6, -5.4, 0, { rz: Q });
+        windows(lamp, -26, 0.6, 2.4, 5, 1.6);
+        windows(lamp, 25, 0.6, 2.2, 3, 1.4);
+        lamp(-26, 5.4, 0, 0.35, RED, true);
+        lamp(18, 12.2, 0, 0.35, RED, true);
     },
 
     // MCP UI studio: versions dock side by side on one spine.
     'project-mcp-ui'(put, lamp) {
-        girder(put, 3, 0, -3, -3, 'x');
-        put('spine', -26, -2, -3, { ry: Q, s: 0.8 });
-        put('halo', -26, 5, -2);
-        put('cupola', -26, 9, -2);
-        put('node', 26, -2, -3);
-        put('wing', -27, -26, -8, { ry: Q, s: 0.8 });
-        put('radiator', 26, -10, -6, { ry: 0.3 });
-        put('array', 6, -14, -10, { rz: 0.03 });
-        for (let i = 0; i < 6; i++) put('port', -15 + i * 6, 1.6, -3, { rz: Q, s: 1.5 });
-        windows(lamp, -26, 5.6, 2.2, 3, 1.1);
-        lamp(-26, 11, -2, 0.35, RED, true);
+        girder(put, 3, 0, -1.5, -3, 'x');
+        put('lab', -27.4, -1.5, -3);
+        put('cupola', -27.4, 1.5, -3);
+        put('node', 26.2, -1.5, -3);
+        for (const x of [-12, 12]) put('irosa', x, -13.8, -3, { rz: Q });
+        for (let i = 0; i < 6; i++) put('port', -15 + i * 6, 1.5, -3, { rz: Q, s: 1.5 });
+        // The gantry the press runs along.
+        for (const z of [-4.1, -1.9]) {
+            for (const x of [-19.4, 19.4]) put('boom', x, 8.7, z, { rx: Q });
+            for (const x of [-9.8, 9.8]) put('boom', x, 16.6, z, { ry: Q, s: 1.2 });
+        }
+        for (const x of [-19.4, 19.4]) lamp(x, 16.9, -1.9, 0.3, RED, true);
+        windows(lamp, -27.4, -0.9, -0.7, 5, 1.5);
     },
 
     // Spatial: nine frames on a rail and a scanner that measures them.
     'project-spatial'(put, lamp) {
-        girder(put, 3, 0, -11, 0, 'x');
+        girder(put, 3, 0, -9.5, 0, 'x');
         for (let i = 0; i < 9; i++) put('node3', -20 + i * 5, -5, 0, { rx: Q, s: 0.55 });
-        put('bus', -28, -8, 0, { ry: Q });
-        put('lab', 27, -10, 0);
-        put('cupola', 27, -6.8, 0);
-        put('array', 0, -22, -6);
-        put('radiator', -36, -14, -6, { ry: Math.PI });
-        lamp(-28, -4, 0, 0.35, RED, true);
-        windows(lamp, 27, -9.4, 2.6, 5, 1.5);
+        put('bus', -25.7, -9.5, 0, { ry: Q });
+        put('lab', 27.5, -9.5, 0);
+        put('cupola', 27.5, -6.5, 0);
+        put('array', 0, -18, 0);
+        lamp(-25.7, -7.2, 0, 0.3, RED, true);
+        windows(lamp, 27.5, -8.9, 2.3, 5, 1.5);
     },
 
     // Sidecar: a telescope and the picture it sends.
@@ -362,27 +367,25 @@ export const PLANS: Record<string, Plan> = {
         girder(put, 2, 0, 10.4, -3, 'x');
         for (const s of [-1, 1]) {
             put('truss', s * 14, 0, -3, { rx: Q, s: 1.2 });
-            put('boom', s * 21, 0, 2, { rx: Q });
-            put('port', s * 21, 9, 2, { rz: Q, s: 0.9 });
-            put('port', s * 21, -9, 2, { rz: Q, s: 0.9 });
+            // Each lamp stands on two arms from the frame.
+            put('boom', s * 19.5, 0, -2, { rx: Q });
+            for (const y of [-6, 6]) put('boom', s * 17, y, -2.4, { ry: Q, s: 0.4 });
+            for (const y of [-8, 8]) put('port', s * 19.5, y, -1.7, { rz: Q, s: 0.9 });
         }
-        put('hangar', 0, -15, -4);
-        put('lab', -9, -15, -4);
-        put('radiator', 14, -16, -6);
-        windows(lamp, -9, -14.4, -1.4, 5, 1.5);
+        put('lab', -5, -14.2, -3);
+        put('hangar', 3.4, -14.2, -3);
+        windows(lamp, -5, -13.6, -0.7, 5, 1.5);
     },
 
     // The archive: five cores on one long platform, planned around the middle one.
     'skills-performance'(put, lamp) {
         for (const z of [-3.6, 5]) girder(put, 6, 0, -8.4, z - 3, 'x');
         for (const x of [-38, 38]) {
-            put('tower', x, -2, -2);
-            put('dish', x, 9, -3, { s: 0.34, rx: 0.8, ry: x > 0 ? 0.6 : -0.6 });
+            put('dish', x, 0.3, -6.6, { s: 0.34, ry: x > 0 ? 0.6 : -0.6 });
             put('array', x * 1.6, -8, -4);
         }
         for (const x of [-22.5, -7.5, 7.5, 22.5]) {
-            put('cabinet', x, -3.9, -4, { s: 2 });
-            put('rack', x, -1.6, -8);
+            put('rack', x, -3.5, -6.6);
             lamp(x, -4.2, 3.4, [5, 0.08, 0.1], COOL);
         }
         put('halo', -14, -14.6, -2, { ry: Q });
@@ -390,25 +393,26 @@ export const PLANS: Record<string, Plan> = {
         put('columbus', 4, -14.6, -2, { ry: Q });
         put('zvezda', 22, -15, -3, { ry: Q });
         windows(lamp, -6, -14, 1, 12, 1.7);
-        lamp(-38, 15, -3, 0.35, RED, true);
-        lamp(38, 15, -3, 0.35, RED, true);
+        lamp(-38, 7, -6.6, 0.35, RED, true);
+        lamp(38, 7, -6.6, 0.35, RED, true);
     },
 
     // Contact: the relay that carries messages out.
     contact(put, lamp) {
         put('bigdish', 0, 8, -6, { s: 0.5, rx: 0.75, ry: 0.5 });
-        put('tower', 0, -10, -4, { s: 1.4 });
-        put('joint', 0, -18, -4, { rx: Q, s: 1.3 });
-        put('lab', -8, -20, -4);
+        // The mount: the dish's feet stand on a cross truss over one upright module.
+        crossbar(put, -1.5, -11, -5);
+        put('node3', 0, -14, -4, { rx: Q });
+        put('lab', -7.7, -20, -4);
         put('node', 1, -20, -4);
-        put('pmm', 9.5, -20, -4);
+        put('pmm', 8.2, -20, -4);
         for (const s of [-1, 1]) {
-            girder(put, 1, s * 21, -20, -4, 'x');
-            put('array', s * 48, -20, -4);
-            lamp(s * 68, -20, -4, 0.6, RED, true);
+            girder(put, 1, s * 19.8, -20, -4, 'x');
+            put('array', s * 46.6, -20, -4);
+            put('dish', s * 19.8, -12.3, -4, { s: 0.28, ry: s });
+            lamp(s * 66.4, -20, -4, 0.6, RED, true);
         }
-        put('dish', -17, -10, -2, { s: 0.3, rx: 0.6, ry: 1.2 });
-        put('dish', 17, -10, -2, { s: 0.3, rx: 0.9, ry: -0.8 });
-        windows(lamp, 0, -19.3, -1.2, 12, 1.8);
+        windows(lamp, -7.7, -19.4, -1.7, 5, 1.6);
+        windows(lamp, 8.2, -19.4, -1.6, 3, 1.6);
     },
 };

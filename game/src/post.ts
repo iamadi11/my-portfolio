@@ -5,8 +5,11 @@ import {
     Mesh,
     OrthographicCamera,
     PlaneGeometry,
+    RGBAFormat,
+    RGBFormat,
     Scene,
     ShaderMaterial,
+    UnsignedInt101111Type,
     Vector2,
     WebGLRenderTarget,
     type Camera,
@@ -62,6 +65,26 @@ void main() {
     gl_FragColor = vec4(c * (1.0 - dark) + (n - 0.5) * 0.013, 1.0);
 }`;
 
+/** Smooths stair steps after the film curve, where a bright edge has already become an ordinary one (after Lottes, 2009). */
+const SMOOTH = /* glsl */ `uniform sampler2D from; uniform vec2 px; varying vec2 uv_;
+float l(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
+void main() {
+    vec4 mid = texture2D(from, uv_);
+    float m = l(mid.rgb);
+    // Half steps: whole ones turn every star into a small cross.
+    float nw = l(texture2D(from, uv_ + vec2(-.5, -.5) * px).rgb), ne = l(texture2D(from, uv_ + vec2(.5, -.5) * px).rgb);
+    float sw = l(texture2D(from, uv_ + vec2(-.5, .5) * px).rgb), se = l(texture2D(from, uv_ + vec2(.5, .5) * px).rgb);
+    float low = min(m, min(min(nw, ne), min(sw, se))), high = max(m, max(max(nw, ne), max(sw, se)));
+    if (high - low < max(0.06, high * 0.14)) { gl_FragColor = mid; return; }
+    vec2 way = vec2(-((nw + ne) - (sw + se)), (nw + sw) - (ne + se));
+    way /= min(abs(way.x), abs(way.y)) + max((nw + ne + sw + se) * 0.03, 0.008);
+    way = clamp(way, -3.0, 3.0) * px;
+    vec3 a = 0.5 * (texture2D(from, uv_ - way / 6.0).rgb + texture2D(from, uv_ + way / 6.0).rgb);
+    vec3 b = a * 0.5 + 0.25 * (texture2D(from, uv_ - way * 0.5).rgb + texture2D(from, uv_ + way * 0.5).rgb);
+    float lb = l(b);
+    gl_FragColor = vec4(lb < low || lb > high ? a : b, 1.0);
+}`;
+
 export function createPost(renderer: WebGLRenderer, samples: number) {
     const target = () =>
         new WebGLRenderTarget(1, 1, {
@@ -70,8 +93,11 @@ export function createPost(renderer: WebGLRenderer, samples: number) {
             magFilter: LinearFilter,
             depthBuffer: false,
         });
+    // Packed colour takes half the memory of half floats, where the device can draw into it. Nothing here needs alpha.
+    const packed = renderer.extensions.has('EXT_color_buffer_float');
     const frame = new WebGLRenderTarget(1, 1, {
-        type: HalfFloatType,
+        format: packed ? RGBFormat : RGBAFormat,
+        type: packed ? UnsignedInt101111Type : HalfFloatType,
         minFilter: LinearFilter,
         magFilter: LinearFilter,
         samples,
@@ -99,6 +125,8 @@ export function createPost(renderer: WebGLRenderer, samples: number) {
         dark: 0,
         rush: 0,
     });
+    const film = new WebGLRenderTarget(1, 1, { depthBuffer: false });
+    const smooth_ = flat(SMOOTH, { from: film.texture, px: new Vector2() });
     const quad = new Mesh(new PlaneGeometry(2, 2), down);
     quad.frustumCulled = false;
     const stage = new Scene().add(quad);
@@ -114,8 +142,12 @@ export function createPost(renderer: WebGLRenderer, samples: number) {
             'exposure' | 'glow' | 'time' | 'aspect' | 'dark' | 'rush',
             { value: number }
         >,
+        /** Points the renderer at the picture's own target, for building programs against it. */
+        bind: () => renderer.setRenderTarget(frame),
         resize(width: number, height: number) {
             frame.setSize(width, height);
+            film.setSize(width, height);
+            smooth_.uniforms.px.value.set(1 / width, 1 / height);
             chain.forEach((t, i) => t.setSize(Math.max(2, width >> (i + 1)), Math.max(2, height >> (i + 1))));
             finish.uniforms.aspect.value = width / height;
         },
@@ -137,8 +169,9 @@ export function createPost(renderer: WebGLRenderer, samples: number) {
                 up.uniforms.gain.value = 0.62;
                 pass(up, chain[i - 1]);
             }
-            pass(finish, null);
+            pass(finish, film);
+            pass(smooth_, null);
         },
-        dispose: () => [frame, ...chain].forEach((t) => t.dispose()),
+        dispose: () => [frame, film, ...chain].forEach((t) => t.dispose()),
     };
 }

@@ -29,19 +29,20 @@ import {
     Vector3,
     type Object3D,
 } from 'three';
-import type { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 import { PLANS } from './plans';
 import { DRAWERS, F, FRAME_BARS, PARCEL_N, PARCELS, places, rs } from './sim';
-import type { LoadTexture, Tier, Url } from './textures';
+import type { LoadModel, LoadTexture, Tier } from './textures';
 
 /** Equal to the divisor in game/blender/hub.py. */
 const LIGHT_SCALE = 4;
 /** Lamps read brighter than physics says beside a disc this bright. */
-const LAMP_GAIN = 3;
+const LAMP_GAIN = 14;
 /** Beyond this many times its own size a part is drawn from the light set. */
 const NEAR = 13;
+/** Within this many metres everything is drawn in full, or small parts melt while you look at them. */
+const CLOSE = 130;
 /** Metres past which a place is not drawn at all: it would be a few pixels behind its marker. */
 const GONE = 1900;
 
@@ -182,11 +183,21 @@ function displays() {
 
 /** Same colour wheel for the picture wall and the lamps that follow it. */
 const hueColor = (deg: number, out: Color) =>
-    out.setHSL((((deg % 360) + 360) % 360) / 360, 0.75, 0.55, SRGBColorSpace);
+    out.setHSL((((deg % 360) + 360) % 360) / 360, 0.45, 0.55, SRGBColorSpace);
 
 const FLAT = `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
 
-export async function createSites(tier: Tier, load: LoadTexture, gltf: GLTFLoader, url: Url) {
+/** Lays a texture on a shape made of boxes in real metres, each face seen from straight ahead. */
+function metres(g: BufferGeometry) {
+    const { position: p, normal: n, uv } = g.attributes;
+    for (let i = 0; i < p.count; i++) {
+        const [x, y] = [Math.abs(n.getX(i)), Math.abs(n.getY(i))];
+        if (x > 0.7) uv.setXY(i, p.getZ(i), p.getY(i));
+        else uv.setXY(i, p.getX(i), y > 0.7 ? p.getZ(i) : p.getY(i));
+    }
+}
+
+export async function createSites(tier: Tier, load: LoadTexture, model: LoadModel) {
     const group = new Group();
     const shadows = tier !== 'low';
     const fine = tier === 'high' ? '' : '_2k';
@@ -209,8 +220,8 @@ export async function createSites(tier: Tier, load: LoadTexture, gltf: GLTFLoade
     };
     const [far, deck, color, normal, arm, light, open, sky, plate, tread, paint, brushed] = await Promise.all(
         [
-            gltf.loadAsync(url('parts_far.glb')),
-            gltf.loadAsync(url('hub.glb')),
+            model('parts_far.glb'),
+            model('hub.glb'),
             load('parts_color_2k.webp', { color: true, flip: false }),
             load('parts_normal_2k.webp', { flip: false }),
             load('parts_arm_2k.webp', { flip: false }),
@@ -277,17 +288,14 @@ export async function createSites(tier: Tier, load: LoadTexture, gltf: GLTFLoade
         tier === 'low'
             ? null
             : async () => {
-                  const [model, ...maps] = await Promise.all([
-                      gltf.loadAsync(url('parts.glb')),
-                      ...(fine
-                          ? []
-                          : [
-                                load('parts_color.webp', { color: true, flip: false }),
-                                load('parts_normal.webp', { flip: false }),
-                                load('parts_arm.webp', { flip: false }),
-                            ]),
-                  ]);
-                  if (maps.length) {
+                  const full = await model('parts.glb');
+                  if (!fine) {
+                      // One at a time: each upload costs a frame, and three in a row are felt.
+                      const maps = [
+                          await load('parts_color.webp', { color: true, flip: false }),
+                          await load('parts_normal.webp', { flip: false }),
+                          await load('parts_arm.webp', { flip: false }),
+                      ];
                       Object.assign(skin, {
                           map: maps[0],
                           normalMap: maps[1],
@@ -296,8 +304,8 @@ export async function createSites(tier: Tier, load: LoadTexture, gltf: GLTFLoade
                       });
                       [color, normal, arm].forEach((t) => t.dispose());
                   }
-                  const near = batch(model.scene, list, skin, shadows);
-                  furnish(model.scene);
+                  const near = batch(full.scene, list, skin, shadows);
+                  furnish(full.scene);
                   sets.push(near);
                   group.add(near);
               };
@@ -329,12 +337,12 @@ export async function createSites(tier: Tier, load: LoadTexture, gltf: GLTFLoade
     const finish: Record<string, MeshStandardMaterial | MeshBasicMaterial> = {
         paint: baked(paint),
         hull: baked(paint, { color: new Color('#a5a39c'), roughness: 1 }),
-        dark: baked(plate, { color: new Color('#3a3d40') }),
-        deck: baked(plate, { color: new Color('#6b6f73') }),
+        dark: baked(plate, { color: new Color('#4a4d50') }),
+        deck: baked(plate, { color: new Color('#8a8e92') }),
         tread: baked(tread),
         steel: baked(brushed),
         accent: baked(paint, { color: new Color('#a8552a') }),
-        glow: bright('#ffd0a0', 3.2),
+        glow: bright('#ffd0a0', 2.2),
         cool: bright('#a8d4ff', 1.6),
         screen: new MeshBasicMaterial({ map: screens, color: new Color('#fff').multiplyScalar(1.5) }),
         glass: new MeshStandardMaterial({
@@ -429,18 +437,33 @@ void main() {
     };
 
     // Cashfree: each gate is two leaves; the rule in force decides which one is shut.
+    // Darker than the frame: the disc shines straight on the shut leaves.
+    const slate = paint.clone();
+    slate.color.set('#5b6064');
+    const shutter = mergeGeometries([
+        ...[0, 1, 2, 3].map((b) => new BoxGeometry(0.35, 1.7, 17.2).translate(0, 1.05 + b * 2.15, 0)),
+        ...[-8.2, -2.8, 2.8, 8.2].map((z) => new BoxGeometry(0.6, 8.3, 0.4).translate(0, 4.2, z)),
+    ]);
+    const edging = mergeGeometries(
+        [0, 1, 2, 3].map((b) => new BoxGeometry(0.42, 0.14, 16.4).translate(0, 0.08 + b * 2.15, 0))
+    );
+    // The leaves run between two channels as tall as the gate and its open leaves.
+    const rails = mergeGeometries(
+        [-26, 0, 26].flatMap((x) =>
+            [-8.85, 8.85].map((z) => new BoxGeometry(0.8, 36.4, 0.4).translate(x + 1.6, 0, z))
+        )
+    );
+    [shutter, rails].forEach(metres);
+    add('job-cashfree-payments', rails, slate);
     const leaves = [-26, 0, 26].map((x, i) => {
         const shut = bright('#ff6a3c', 1);
         const halves = [-1, 1].map((k) => {
             const leaf = new Group();
-            for (let b = 0; b < 4; b++) {
-                const slat = cast(new Mesh(new BoxGeometry(0.6, 1.7, 9.4), metal));
-                slat.position.set(0, k * (1.05 + b * 2.15), 0);
-                const edge = new Mesh(new BoxGeometry(0.66, 0.16, 9), shut);
-                edge.position.set(0, k * (0.2 + b * 2.15), 0);
-                leaf.add(slat, edge);
-            }
-            leaf.position.x = x;
+            const slats = cast(new Mesh(shutter, slate));
+            const edges = new Mesh(edging, shut);
+            slats.scale.y = edges.scale.y = k;
+            leaf.add(slats, edges);
+            leaf.position.x = x + 1.75;
             at('job-cashfree-payments').add(leaf);
             return leaf;
         });
@@ -471,7 +494,7 @@ void main() {
             n: 5,
             speed: 0.07,
             size: 0.7,
-            path: (u, out) => out.set(-18 + u * 18, 2.5, 0),
+            path: (u, out) => out.set(-18 + u * 18, 3, -2),
         },
         {
             place: 'job-tata-1mg',
@@ -557,15 +580,12 @@ void main() {
         at('project-eidos').add(half);
         return half;
     });
-    const parcels = new InstancedMesh(
-        new BoxGeometry(1.5, 1.5, 1.5),
-        new MeshStandardMaterial({ metalness: 0.5, roughness: 0.4, emissive: '#2a1a0c' }),
-        PARCEL_N
-    );
+    const parcels = new InstancedMesh(new BufferGeometry(), skin, PARCEL_N);
+    const crate = new Matrix4();
     parcels.castShadow = shadows;
     parcels.frustumCulled = false;
     at('project-eidos').add(parcels);
-    const PARCEL = ['#808080', '#e0a45a', '#f0e6d4', '#6d8792'].map((c) => new Color(c));
+    const PARCEL = ['#808080', '#ffb45e', '#ffffff', '#8fb4c4'].map((c) => new Color(c));
 
     /** A loose copy of a library part, for the few that move. */
     const loose: { part: string; mesh: Mesh }[] = [];
@@ -583,6 +603,8 @@ void main() {
             mesh.matrix.copy(s.own);
             mesh.matrixWorldNeedsUpdate = true;
         }
+        parcels.geometry = shapes.get('crate')!.geometry;
+        crate.copy(shapes.get('crate')!.own);
     };
 
     // MCP UI: one module for every published version, and a light on the live one.
@@ -593,19 +615,39 @@ void main() {
         body.scale.setScalar(0.78);
         body.add(piece(i % 2 ? 'jem' : 'columbus'));
         if (i % 2) body.scale.setScalar(0.66);
+        // Both kinds stand on their port.
+        body.position.y = i % 2 ? 0.3 : -1;
         g.add(body);
         for (let k = 0; k <= i; k++) {
-            const mark = new Mesh(new BoxGeometry(0.3, 0.8, 0.1), bright('#ffd2a0', 2.2));
-            mark.position.set((k - i / 2) * 0.48, -3.3, 2.3);
+            const mark = new Mesh(new BoxGeometry(0.2, 0.7, 0.1), bright('#ffd2a0', 1.8));
+            mark.position.set((k - i / 2) * 0.4, -1.6, 1.85);
             g.add(mark);
         }
         g.position.set(-15 + i * 6, 6, -3);
         at('project-mcp-ui').add(g);
         return g;
     });
-    const live = add('project-mcp-ui', new RingGeometry(2.3, 2.6, 40), bright('#ffab5e', 3), 0, 6, -0.6);
+    const live = add(
+        'project-mcp-ui',
+        new CylinderGeometry(2.1, 2.1, 0.22, 40),
+        bright('#ffab5e', 2),
+        0,
+        2.6,
+        -3
+    );
     live.castShadow = false;
-    const press = add('project-mcp-ui', new BoxGeometry(5, 1.2, 5), metal, 0, 15, -3);
+    // The press: a plate on a ram and two guide rods, hung from a trolley on the gantry.
+    const ram = mergeGeometries([
+        new CylinderGeometry(1.9, 1.9, 0.4, 32),
+        new CylinderGeometry(0.9, 1.3, 0.6, 24).translate(0, 0.5, 0),
+        new CylinderGeometry(0.34, 0.34, 6, 16).translate(0, 3.4, 0),
+        ...[-1.2, 1.2].map((x) => new CylinderGeometry(0.12, 0.12, 6, 8).translate(x, 3, 0)),
+    ]);
+    const press = add('project-mcp-ui', ram, metal, 0, 15, -3);
+    const trolley = new Group();
+    trolley.scale.setScalar(0.62);
+    trolley.add(piece('joint'));
+    at('project-mcp-ui').add(trolley);
 
     // Spatial: nine frames; one that runs long breaks the budget line.
     const ok = new Color('#9fc4cf');
@@ -620,15 +662,45 @@ void main() {
     ]);
     const heart = new BoxGeometry(1.7, 5.9, 1.7).translate(0, 3, 0);
     const bars = Array.from({ length: 9 }, (_, i) => {
-        const m = add('project-spatial', stack, metal, -20 + i * 5, -2.6, 0);
+        const m = add('project-spatial', stack, metal, -20 + i * 5, -2.9, 0);
         const inner = new Mesh(heart, new MeshBasicMaterial());
         m.add(inner);
         return { m, glow: inner.material };
     });
-    const budget = add('project-spatial', new BoxGeometry(45, 0.1, 0.1), bright('#ffd2a0', 1.8), 0, 3.6, 2);
+    const budget = add('project-spatial', new BoxGeometry(45, 0.1, 0.1), bright('#ffd2a0', 1.4), 0, 3.6, 1.7);
     budget.castShadow = false;
-    const scanner = add('project-spatial', new BoxGeometry(0.35, 17, 5), metal, 0, 4.6, 0);
-    const scan = add('project-spatial', new BoxGeometry(0.4, 16.6, 0.14), bright('#bfe6ff', 3), 0, 4.6, 2.6);
+    // Two rails on outriggers carry the scanner, and posts at their ends hold the budget line.
+    const track = mergeGeometries([
+        ...[-2.3, 2.3].map((z) => new BoxGeometry(47, 0.25, 0.25).translate(0, -6.7, z)),
+        ...Array.from({ length: 10 }, (_, i) =>
+            new BoxGeometry(0.3, 0.25, 4.8).translate(-22.5 + i * 5, -6.92, 0)
+        ),
+        ...[-22.6, 22.6].map((x) => new BoxGeometry(0.16, 10.5, 0.16).translate(x, -1.65, 1.7)),
+    ]);
+    add('project-spatial', track, metal);
+    // An open hoop that passes over the frames.
+    const hoop = mergeGeometries([
+        ...[-2.3, 2.3].flatMap((z) => [
+            new BoxGeometry(0.2, 18.6, 0.2).translate(-0.5, 2.9, z),
+            new BoxGeometry(0.2, 18.6, 0.2).translate(0.5, 2.9, z),
+            new BoxGeometry(1.8, 0.5, 0.6).translate(0, -6.35, z),
+            ...Array.from({ length: 9 }, (_, i) =>
+                new BoxGeometry(1, 0.1, 0.1).translate(0, -4.2 + i * 2, z)
+            ),
+        ]),
+        ...[-0.5, 0.5].map((x) => new BoxGeometry(0.2, 0.2, 4.8).translate(x, 12.2, 0)),
+        new BoxGeometry(1.2, 0.5, 1.2).translate(0, 12.2, 0),
+    ]);
+    const scanner = add('project-spatial', hoop, metal);
+    const scan = add(
+        'project-spatial',
+        new BoxGeometry(0.1, 17.6, 0.1),
+        bright('#bfe6ff', 1.8),
+        0,
+        3.2,
+        2.45
+    );
+    scan.castShadow = false;
 
     // Sidecar: nothing, a coarse preview, then the full picture.
     const picture = new ShaderMaterial({
@@ -649,15 +721,19 @@ void main() {
 
     // Video Light Sync
     const wall = new ShaderMaterial({
-        uniforms: { tint: { value: new Color() }, t: { value: 0 } },
+        uniforms: { photo: { value: sky }, tint: { value: new Color() }, t: { value: 0 } },
         vertexShader: FLAT,
-        fragmentShader: /* glsl */ `uniform vec3 tint; uniform float t; varying vec2 vUv;
+        fragmentShader: /* glsl */ `uniform sampler2D photo; uniform vec3 tint; uniform float t; varying vec2 vUv;
 void main() {
-    vec2 p = (vUv - 0.5) * vec2(5.0, 3.0);
-    float a = sin(p.x * 2.1 + t * 0.5) + sin(p.y * 2.7 - t * 0.4 + p.x) + sin(length(p - vec2(sin(t * 0.2), 0.2)) * 3.4 - t * 0.6);
-    vec2 cell = abs(fract(vUv * vec2(160.0, 96.0)) - 0.5);
-    float grid = smoothstep(0.5, 0.38, max(cell.x, cell.y));
-    gl_FragColor = vec4((tint * (0.75 + 0.35 * a) + 0.12 * tint.brg) * mix(1.0, grid, 0.35) * 1.3, 1.0);
+    // A slow pan over the sky, graded to the hue the lamps follow.
+    vec3 c = texture2D(photo, vec2(0.5 + 0.03 * sin(t * 0.05), 0.4) + vUv * vec2(0.2, 0.23)).rgb;
+    c *= c; // the sky is stored as a square root
+    float l = dot(c, vec3(0.3, 0.55, 0.15));
+    c = (mix(c, vec3(l), 0.75) * mix(vec3(0.4), tint, 0.6) * 14.0 + tint * 0.02);
+    // LED cells, gone before they get too small for the screen to draw.
+    vec2 at = vUv * vec2(160.0, 92.0), cell = abs(fract(at) - 0.5), w = fwidth(at);
+    float grid = smoothstep(0.5, 0.36, max(cell.x, cell.y));
+    gl_FragColor = vec4(c * mix(grid, 0.8, smoothstep(0.15, 0.45, max(w.x, w.y))), 1.0);
 }`,
     });
     add('project-video-light-sync', new PlaneGeometry(25, 14.4), wall, 0, 0.4, -1).castShadow = false;
@@ -668,17 +744,17 @@ void main() {
             'project-video-light-sync',
             new CylinderGeometry(0.34, 0.34, 15, 12),
             follow,
-            k * 21,
+            k * 19.5,
             0,
-            3
+            -1.4
         ).castShadow = false;
         add(
             'project-video-light-sync',
-            new CylinderGeometry(0.2, 0.2, 9, 12).rotateZ(Math.PI / 2),
+            new CylinderGeometry(0.16, 0.16, 11, 12).rotateZ(Math.PI / 2),
             follow,
-            k * 16,
-            -11.8,
-            1
+            k * 7,
+            -8.4,
+            -1.6
         ).castShadow = false;
     }
 
@@ -720,7 +796,7 @@ void main() {
     // Contact: rings of signal leave the dish.
     const pulse = Array.from({ length: 4 }, () => {
         const m = new Mesh(
-            new RingGeometry(0.94, 1, 72),
+            new RingGeometry(0.985, 1, 96),
             new MeshBasicMaterial({
                 transparent: true,
                 blending: AdditiveBlending,
@@ -745,7 +821,7 @@ void main() {
     const [a, b, tone] = [new Vector3(), new Vector3(), new Color()];
     const up = new Vector3(0, 1, 0);
     const turned = new Quaternion();
-    const seen: Uint8Array = new Uint8Array(list.length).fill(9);
+    const seen: Uint8Array = new Uint8Array(list.length).fill(255);
     const matrix = new Matrix4();
     let gap = 0;
 
@@ -766,7 +842,12 @@ void main() {
             // Pick the detail of every part: 0 hidden, 1 light, 2 full.
             list.forEach((it, i) => {
                 const d = it.centre.distanceTo(eye) / it.size;
-                const want = away[it.place] > GONE || d > 420 ? 0 : d < NEAR && sets[1] ? 2 : 1;
+                const want =
+                    away[it.place] > GONE || d > 420
+                        ? 0
+                        : (d < NEAR || d * it.size < CLOSE) && sets[1]
+                          ? 2
+                          : 1;
                 if (seen[i] === want + sets.length * 4) return;
                 seen[i] = want + sets.length * 4;
                 sets[0].setVisibleAt(i, want === 1);
@@ -846,10 +927,8 @@ void main() {
                 const n = PARCELS + i * 3;
                 const state = f[n + 2];
                 const edge = state ? Math.min(1, Math.max(0.001, (2.85 - Math.abs(f[n])) * 4)) : 0.001;
-                parcels.setMatrixAt(
-                    i,
-                    m4.compose(v.set(f[n] * 4.7, f[n + 1] * 0.9 - 0.5, 0), q.identity(), s.setScalar(edge))
-                );
+                m4.compose(v.set(f[n] * 4.7, f[n + 1] * 0.9 - 0.5, 0), q.identity(), s.setScalar(edge));
+                parcels.setMatrixAt(i, m4.multiply(crate));
                 parcels.setColorAt(i, PARCEL[state]);
             }
             parcels.instanceMatrix.needsUpdate = true;
@@ -863,6 +942,7 @@ void main() {
             });
             live.position.x = -15 + f[F.live] * 6;
             press.position.set(-15 + (f[F.versions] - 1) * 6, 15 - 4 * Math.sin(Math.PI * f[F.press]), -3);
+            trolley.position.set(press.position.x, 16.6, -3);
 
             // Spatial
             scanner.position.x = scan.position.x = (f[F.scan] - 0.5) * 45;
@@ -904,11 +984,11 @@ void main() {
 
             pulse.forEach((m, i) => {
                 const u = (t * 0.22 + i / 4) % 1;
-                m.position.z = 8 + u * 90;
-                m.scale.setScalar(8 + u * 26);
+                m.position.z = 26 + u * 36;
+                m.scale.setScalar(5 + u * 9);
                 (m.material as MeshBasicMaterial).color
                     .set('#ffb27a')
-                    .multiplyScalar((0.05 + 1.1 * f[F.signal]) * (1 - u) * Math.min(1, u * 6));
+                    .multiplyScalar((0.006 + 0.6 * f[F.signal]) * (1 - u) * Math.min(1, u * 6));
             });
 
             // Work lights
@@ -929,8 +1009,8 @@ void main() {
                 p.at[1] - reach * 0.7,
                 p.at[2] + across.z * reach - across.x * reach
             );
-            l0.intensity = strength * reach * reach * 9;
-            l1.intensity = strength * reach * reach * 4;
+            l0.intensity = strength * reach * reach * 4;
+            l1.intensity = strength * reach * reach * 0.9;
             if (p.id === 'project-video-light-sync') {
                 l0.color.copy(follow.color);
                 l1.color.copy(follow.color);

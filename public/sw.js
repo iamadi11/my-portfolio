@@ -10,7 +10,7 @@
 // this same worker, so one registration serves both. Copied from node_modules by `npm run eidos-sw` (pre-build).
 importScripts('/eidos-sw.js');
 
-const VERSION = 'v5';
+const VERSION = 'v6';
 const PAGES = `pages-${VERSION}`;
 const BUILD = `build-${VERSION}`;
 const OTHER = `other-${VERSION}`;

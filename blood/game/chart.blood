@@ -31,6 +31,11 @@ pub fn stop(i: u64, aspect: f32, fov: f32) -> game.flight.Pose {
     let from = eye(i)
     if aspect >= 1.0 { return game.flight.facing(from, game.flight.at(game.layout.PLACES, i * ROW + 7)) }
     let half = std.f32.tan(fov / 2.0)
+    // Aboard the station the eye stays inside, and what fills the upper half is the hole.
+    if i == game.layout.PROFILE {
+        let p = game.flight.facing(from, game.flight.ZERO)
+        return game.flight.Pose { pitch: p.pitch - std.f32.atan(0.48 * half), ..p }
+    }
     let back = std.f32.max(1.0, 0.36 / (0.85 * aspect * half))
     let p = game.flight.facing(site(i).add(from.sub(site(i)).mul(back)), site(i))
     game.flight.Pose { pitch: p.pitch - std.f32.atan(0.48 * half), ..p }
@@ -147,10 +152,11 @@ test "a point straight ahead is in the middle of the screen, whatever the pose" 
 
 test "every viewing spot shows its site clear of the panel" {
     for i in 0..PLACES {
-        // Wide: left of the middle, except inside the station, which is all around. Tall: centred in the upper half.
+        // Wide: left of the middle, except inside the station, which is all around. Tall: centred in the upper half;
+        // inside the station that is the hole seen through its windows.
         let wide = mark(view(stop(i, 1.6, 0.95), 0.0, 0.95, 1.6), site(i))
         assert wide.shown && (i == game.layout.PROFILE || wide.x < -0.05)
-        let tall = mark(view(stop(i, 0.46, 1.1), 0.0, 1.1, 0.46), site(i))
+        let tall = mark(view(stop(i, 0.46, 1.1), 0.0, 1.1, 0.46), if i == game.layout.PROFILE { game.flight.ZERO } else { site(i) })
         assert tall.shown && std.f32.abs(tall.x) < 0.01 && tall.y > 0.35 && tall.y < 0.65
         assert !game.flight.is_inside(stop(i, 1.6, 0.95).at) && !game.flight.is_inside(stop(i, 0.46, 1.1).at)
     }

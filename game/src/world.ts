@@ -1,6 +1,6 @@
 /** Runs the flight: input in, simulation step, frame out, and the page's own articles as panels. */
 import { createScene } from './scene';
-import { DRAWERS, EVENT, F, loadSim, MARKS, places, type Input } from './sim';
+import { DRAWERS, EVENT, F, loadSim, MARKS, places, zones, type Input } from './sim';
 import { createSound } from './sound';
 import type { Tier } from './textures';
 
@@ -113,6 +113,45 @@ export async function start(
         $('#marks').append(el);
         return { el, far };
     });
+    // Under each destination, one tick for every signal there; it fills when the signal is found.
+    const stops = [...hud.querySelectorAll<HTMLElement>('[data-zone]')];
+    const zoneOf = places.map((p) => zones.findIndex((z) => z.id === p.zone));
+    const ticks = stops.map((stop) => {
+        const row = document.createElement('span');
+        row.className = 'ticks';
+        row.ariaHidden = 'true';
+        stop.append(row);
+        return row;
+    });
+    const lamps = zoneOf.map((z) => ticks[z].appendChild(document.createElement('i')));
+    let here = -1;
+    /** Marks the destination you are at, or on the way to. */
+    function headFor(zone: number) {
+        if (zone === here) return;
+        stops[here]?.removeAttribute('aria-current');
+        stops[(here = zone)].setAttribute('aria-current', 'location');
+    }
+    headFor(0);
+
+    // A fine line from the open panel to the thing it describes.
+    const tie = document.createElement('div');
+    tie.className = 'tie';
+    $('#marks').append(tie);
+    const panel = { left: 0, top: 0, bottom: 0 };
+    const measure = () => {
+        [panel.left, panel.top] = [main.offsetLeft, main.offsetTop];
+        panel.bottom = panel.top + main.offsetHeight;
+    };
+    addEventListener('resize', measure);
+    /** Draws the line, unless the panel covers its end or lies above or below it. */
+    function tieTo(x: number, y: number) {
+        // A sheet across the bottom is met from above, a panel at the side from its left.
+        const sheet = panel.left === 0;
+        const far = sheet ? panel.top - y : panel.left - x;
+        const scale = sheet ? `1, ${far.toFixed(1)}` : `${far.toFixed(1)}, 1`;
+        tie.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px) scale(${scale})`;
+        return far > 24 && (sheet || (y > panel.top && y < panel.bottom));
+    }
     function signals(f: Float32Array) {
         const [w, h] = [innerWidth / 2, innerHeight / 2];
         // Names stay readable: only the few nearest the middle, or the one pointed at.
@@ -125,9 +164,12 @@ export async function start(
         marks.forEach(({ el, far }, i) => {
             const [x, y, d, state] = f.subarray(MARKS + i * 4, MARKS + i * 4 + 4);
             // Right beside a site its own shape says enough.
-            const seen = state > 0 && d > 60;
+            // The open one keeps its point, to end the panel's line, except aboard the station itself.
+            const seen = state > 0 && (i === active ? d > 20 && tieTo(w + x * w, h - y * h) : d > 60);
             el.hidden = !seen;
+            if (i === active) tie.hidden = !seen;
             if (!seen) return;
+            el.classList.toggle('is-here', i === active);
             el.style.transform = `translate(${(w + x * w).toFixed(1)}px, ${(h - y * h).toFixed(1)}px) translateY(-50%)`;
             const target = state >= 4;
             const hover = f[F.hover] === i;
@@ -143,6 +185,7 @@ export async function start(
         found = f[F.found];
         localStorage.setItem('found', String(found));
         const n = f[F.foundN];
+        lamps.forEach((t, i) => t.classList.toggle('is-found', (found & (1 << i)) !== 0));
         $('#found').textContent =
             n === places.length ? `All ${n} signals found` : `${n} of ${places.length} signals found`;
     }
@@ -161,6 +204,7 @@ export async function start(
         const article = document.getElementById(places[i].id)!;
         article.classList.add('is-open');
         main.scrollTop = 0;
+        measure();
         const title = article.querySelector<HTMLElement>('h2, h3')!;
         title.tabIndex = -1;
         title.focus({ preventScroll: true });
@@ -203,6 +247,7 @@ export async function start(
         input.frameMs = ms;
         input.fov = scene.fov(input.aspect);
         input.still = (menu as HTMLDialogElement).open;
+        if (input.go >= 100) headFor(input.go - 100);
         const f = sim.step(ms / 1000, input);
         input.lookX = input.lookY = 0;
         input.use = input.close = false;
@@ -226,6 +271,9 @@ export async function start(
         discovered(f);
         canvas.style.cursor = f[F.hover] >= 0 ? 'pointer' : '';
         fade.style.opacity = String(f[F.fade]);
+        if (events & EVENT.fell) headFor(0);
+        const place = Math.max(f[F.target], f[F.active], f[F.near]);
+        if (place >= 0) headFor(zoneOf[place]);
         if (f[F.active] !== active) show(f[F.active]);
         const close = active < 0 ? f[F.near] : -1;
         if (close !== near) {
@@ -253,7 +301,9 @@ export async function start(
         held.clear();
         sound.sleep(document.hidden);
     });
+    let lost = false;
     canvas.addEventListener('webglcontextlost', () => {
+        lost = true;
         cancelAnimationFrame(raf);
         root.classList.remove('is-live');
         if (playing) leave();
@@ -411,6 +461,8 @@ export async function start(
 
     function enter() {
         if (playing) return;
+        // The opening button then says so, and the page stays.
+        if (lost) throw new Error('The graphics device was lost');
         playing = true;
         moved = false;
         history.pushState({ flying: true }, '');

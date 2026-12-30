@@ -123,14 +123,37 @@ priv fn fade(t: f32) -> f32 { t * t * t * (t * (t * 6.0 - 15.0) + 10.0) }
 @derive(Copy)
 struct Crater { mid: game.flight.V3, r: f32, deep: f32 }
 
-/// Craters from `most` down to `least` across, in radians: every halving of size brings about three times as many.
-priv fn craters(mut d: game.flight.Dice, n: u64, least: f32, most: f32, deep: f32) -> Vec<Crater> {
+/// Craters from `most` down to `least` in radius, in radians: every halving of size brings about three times as many.
+/// `rarest` is the share of them that would be larger than `most`.
+priv fn craters(mut d: game.flight.Dice, n: u64, least: f32, most: f32, deep: f32, rarest: f32) -> Vec<Crater> {
     let out: Vec<Crater> = []
     for i in 0..n {
         // The first few are always large, so no shape is left plain.
-        let u = if i < 3 { 0.02 * (i + 1).to_f32() } else { d.between(0.02, 1.0) }
+        let u = if i < 3 { rarest * (i + 1).to_f32() } else { d.between(rarest, 1.0) }
         let r = std.f32.clamp(least * std.f32.pow(u, -0.62), least, most)
         out.push(Crater { mid: d.direction(), r, deep: deep * std.f32.pow(r / most, 0.8) })
+    }
+    out
+}
+
+/// How far a crater's rim reaches, in crater radii.
+const SPREAD: f32 = 1.7
+/// The box around a ball, cut into this many cells a side.
+const CELLS: u64 = 12
+
+/// Which cell a coordinate from -1 to 1 falls in.
+priv fn cell(x: f32) -> u64 { std.f32.clamp((x + 1.0) * 0.5 * CELLS.to_f32(), 0.0, CELLS.to_f32() - 1.0).to_u64() }
+
+/// The craters that can touch each cell, so a point looks at a handful instead of all of them.
+priv fn sorted(pits: Vec<Crater>) -> Vec<Vec<Crater>> {
+    let out: Vec<Vec<Crater>> = [[] for _ in 0..CELLS * CELLS * CELLS]
+    for c in pits {
+        let far = c.r * SPREAD
+        for x in cell(c.mid.x - far)..=cell(c.mid.x + far) {
+            for y in cell(c.mid.y - far)..=cell(c.mid.y + far) {
+                for z in cell(c.mid.z - far)..=cell(c.mid.z + far) { out[(x * CELLS + y) * CELLS + z].push(c) }
+            }
+        }
     }
     out
 }
@@ -139,7 +162,7 @@ priv fn craters(mut d: game.flight.Dice, n: u64, least: f32, most: f32, deep: f3
 priv fn dent(c: Crater, p: game.flight.V3) -> f32 {
     let off = p.sub(c.mid)
     let x = off.dot(off) / (c.r * c.r)
-    if x > 2.9 { return 0.0 }
+    if x > SPREAD * SPREAD { return 0.0 }
     let x = std.f32.sqrt(x)
     let bowl = if x < 1.0 { x * x * (1.3 - 0.3 * x * x) - 1.0 } else { 0.0 }
     let rim = 1.0 - std.f32.smoothstep(0.0, 0.7, std.f32.abs(x - 1.0))
@@ -173,29 +196,49 @@ priv fn asteroid(kind: u32, p: game.flight.V3, pits: Vec<Crater>) -> f32 {
     std.f32.clamp(r, 0.35, 1.8)
 }
 
-priv fn moon(p: game.flight.V3, pits: Vec<Crater>) -> f32 {
+/// Direction from the middle of the moon to the outermost dish of the site on top: 50 m to the visitor's left, 48 m
+/// behind the middle (`game/src/plans.ts`).
+priv fn last_dish() -> game.flight.V3 {
+    let to = game.chart.eye(game.layout.JOB_IIIT_LUCKNOW).sub(game.chart.site(game.layout.JOB_IIIT_LUCKNOW))
+    let flat = std.f32.hypot(to.x, to.z)
+    let s = to.x / flat
+    let c = to.z / flat
+    game.flight.v3((-50.0 * c - 48.0 * s) / MOON_R, 0.94, (50.0 * s - 48.0 * c) / MOON_R).unit(game.flight.UP)
+}
+const MOON_R: f32 = game.layout.WORLDS[15]
+
+priv fn moon(p: game.flight.V3, pits: Vec<Vec<Crater>>, dish: game.flight.V3) -> f32 {
     // Dark plains: lower, and their lava has covered most craters.
-    let sea = std.f32.smoothstep(0.15, 0.45, noise(p.mul(1.4), 901) + 0.4 * noise(p.mul(3.3), 902))
-    let h = noise(p.mul(2.3), 903) * 0.0016 + noise(p.mul(9.0), 904) * 0.0006 * (1.0 - sea) - 0.0022 * sea
+    let sea = std.f32.smoothstep(0.15, 0.45, noise(p.mul(1.4), 915) + 0.4 * noise(p.mul(3.3), 902))
+    let h = noise(p.mul(2.3), 903) * 0.006 + noise(p.mul(9.0), 904) * 0.002 * (1.0 - 0.6 * sea) - 0.007 * sea
     let dents: f32 = 0.0
-    for c in pits { dents += dent(c, p) }
-    h += dents * (1.0 - 0.65 * sea)
-    // Level ground for the site at the top.
-    let off = p.sub(game.flight.UP).len()
-    h *= std.f32.lerp(0.04, 1.0, std.f32.smoothstep(0.12, 0.26, off))
-    1.0 + 0.012 * std.f32.tanh(h / 0.012)
+    for c in pits[(cell(p.x) * CELLS + cell(p.y)) * CELLS + cell(p.z)] { dents += dent(c, p) }
+    h += dents * (1.0 - 0.6 * sea)
+    // Level ground for the site at the top and the row of dishes that leads away from it.
+    let row = dish.sub(game.flight.UP)
+    let k = std.f32.clamp(p.sub(game.flight.UP).dot(row) / row.dot(row), 0.0, 1.0)
+    let off = p.sub(game.flight.UP.add(row.mul(k))).len()
+    h *= std.f32.lerp(0.01, 1.0, std.f32.smoothstep(0.13, 0.2, off))
+    // Visitors slide along a ball just above the ground, so nothing may stand out of it. Bowls are free to go down.
+    if h > 0.0 { 1.0 + 0.012 * std.f32.tanh(h / 0.012) } else { 1.0 + std.f32.max(h, -0.07) }
 }
 
 /// Surface radius of shape `kind` along each direction in `dirs`. Returns how many it wrote.
 pub fn shape(kind: u32, dirs: [f32], mut out: [f32]) -> u64 {
     if kind >= KINDS { return 0 }
     let d = game.flight.Dice { seed: 4001 + kind * 977 }
-    let pits = if kind == MOON { craters(mut d, 1000, 0.024, 0.27, 0.013) } else { craters(mut d, 26, 0.13, 0.62, 0.13) }
     let n = std.num.min(dirs.len() / 3, out.len())
-    for i in 0..n {
-        let p = game.flight.at(dirs, i * 3).unit(game.flight.UP)
-        out[i] = if kind == MOON { moon(p, pits) } else { asteroid(kind, p, pits) }
+    if kind == MOON {
+        let pits = craters(mut d, 3200, 0.011, 0.25, 0.06, 0.0065)
+        // Old ones have worn shallow.
+        for c in mut pits { c.deep *= d.between(0.3, 1.0) }
+        let near = sorted(pits)
+        let dish = last_dish()
+        for i in 0..n { out[i] = moon(game.flight.at(dirs, i * 3).unit(game.flight.UP), near, dish) }
+        return n
     }
+    let pits = craters(mut d, 26, 0.13, 0.62, 0.13, 0.02)
+    for i in 0..n { out[i] = asteroid(kind, game.flight.at(dirs, i * 3).unit(game.flight.UP), pits) }
     n
 }
 
@@ -260,9 +303,9 @@ test "shapes are finite, near one, cratered and smooth enough to sample" {
             assert std.f32.is_finite(out[i])
             lo = std.f32.min(lo, out[i])
             hi = std.f32.max(hi, out[i])
-            if i % 2 == 1 { assert std.f32.abs(out[i] - out[i - 1]) < (if kind == MOON { 0.0012 } else { 0.012 }) }
+            if i % 2 == 1 { assert std.f32.abs(out[i] - out[i - 1]) < (if kind == MOON { 0.0025 } else { 0.012 }) }
         }
-        if kind == MOON { assert lo >= 0.988 && hi <= 1.012 && hi - lo > 0.012 } else { assert lo > 0.36 && hi < 1.75 && hi - lo > 0.3 }
+        if kind == MOON { assert lo >= 0.93 && hi <= 1.012 && hi - lo > 0.04 } else { assert lo > 0.36 && hi < 1.75 && hi - lo > 0.3 }
         // The two-lobed ones are clearly longer than wide.
         if kind < 2 { assert hi / lo > 1.9 }
         assert out != first
@@ -272,7 +315,7 @@ test "shapes are finite, near one, cratered and smooth enough to sample" {
     assert shape(KINDS, dirs, mut none) == 0
 }
 
-test "the top of the moon is level" {
+test "the moon is level under its buildings" {
     let dirs: Vec<f32> = []
     for i in 0..400u64 {
         let (s, c) = std.f32.sin_cos(i.to_f32())
@@ -281,7 +324,13 @@ test "the top of the moon is level" {
         dirs.push(std.f32.cos(a))
         dirs.push(c * std.f32.sin(a))
     }
-    let out: Vec<f32> = Vec.filled(400, 0.0)
-    let _ = shape(MOON, dirs, mut out)
+    // And under the outermost dish.
+    for v in [last_dish()] {
+        dirs.push(v.x)
+        dirs.push(v.y)
+        dirs.push(v.z)
+    }
+    let out: Vec<f32> = Vec.filled(401, 0.0)
+    assert shape(MOON, dirs, mut out) == 401
     for r in out { assert std.f32.abs(r - 1.0) < 0.0008 }
 }

@@ -66,7 +66,7 @@ vec3 stars(vec3 d, float spread) {
         float size = (layer == 0 ? 0.050 : 0.085);
         float px = spread * scale;
         float wide = max(size, px * 0.8);
-        float bright = pow(k.x, layer == 0 ? 22.0 : 9.0) * (layer == 0 ? 26.0 : 2.0) * (size * size) / (wide * wide);
+        float bright = pow(k.x, layer == 0 ? 22.0 : 13.0) * (layer == 0 ? 26.0 : 2.0) * (size * size) / (wide * wide);
         float inside = step(abs(length(cell + 0.25 + 0.5 * h) - scale), 0.5);
         vec3 tint = mix(vec3(1.0, 0.72, 0.5), vec3(0.62, 0.77, 1.0), smoothstep(0.15, 0.8, k.y));
         sum += tint * bright * inside * exp(-near * near / (wide * wide) * 2.2);
@@ -78,7 +78,9 @@ vec3 heavens(vec3 d, float spread) {
     vec2 uv = vec2(atan(d.z, d.x) * 0.15915494 + 0.5, asin(clamp(d.y, -1.0, 1.0)) * 0.31830989 + 0.5);
     vec3 c = textureLod(sky, uv, clamp(log2(spread * 700.0), 0.0, 6.0)).rgb;
     // Stored with a square root so the dark clouds keep their steps.
-    return c * c * skyGain + stars(d, spread);
+    c *= c * skyGain;
+    // Thick cloud hides the stars behind it.
+    return c + stars(d, spread) * (1.0 - 0.9 * smoothstep(0.03, 0.3, dot(c, vec3(0.333))));
 }
 
 /** Colour of a glowing body, from ember to blue-white. */

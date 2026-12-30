@@ -1,4 +1,5 @@
 import { LinearSRGBColorSpace, RepeatWrapping, SRGBColorSpace, Texture, type WebGLRenderer } from 'three';
+import type { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
 export type Tier = 'high' | 'balanced' | 'low';
 /** Resolves an asset name to its published, hashed address. */
@@ -21,7 +22,18 @@ export function textureLoader(renderer: WebGLRenderer, url: Url) {
         t.channel = channel;
         t.needsUpdate = true;
         renderer.initTexture(t);
+        image.close(); // The graphics card has its own copy; this one would double the memory.
         return t;
     };
 }
 export type LoadTexture = ReturnType<typeof textureLoader>;
+
+/** Models are published gzipped, because hosts do not compress `.glb` files by themselves. */
+export function modelLoader(gltf: GLTFLoader, url: Url) {
+    return async (name: string) => {
+        const { body } = await fetch(url(name));
+        const file = await new Response(body!.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+        return gltf.parseAsync(file, '');
+    };
+}
+export type LoadModel = ReturnType<typeof modelLoader>;

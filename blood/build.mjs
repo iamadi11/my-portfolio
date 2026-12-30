@@ -11,9 +11,10 @@
 import { build } from 'esbuild';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, extname, join } from 'node:path';
+import { gzipSync } from 'node:zlib';
 
 import { layout } from './layout.mjs';
 import { stamp } from './stamp.mjs';
@@ -119,9 +120,11 @@ for (const file of [
         .map((f) => join(models, f)),
 ]) {
     const name = basename(file);
-    const hash = createHash('sha256').update(readFileSync(file)).digest('hex').slice(0, 10);
-    const published = `/b/assets/${basename(name, extname(name))}-${hash}${extname(name)}`;
-    cpSync(file, join(root, 'public', published));
+    const model = extname(name) === '.glb'; // Hosts do not compress models, so they are gzipped here.
+    const bytes = model ? gzipSync(readFileSync(file), { level: 9 }) : readFileSync(file);
+    const hash = createHash('sha256').update(bytes).digest('hex').slice(0, 10);
+    const published = `/b/assets/${basename(name, extname(name))}-${hash}${model ? '.bin' : extname(name)}`;
+    writeFileSync(join(root, 'public', published), bytes);
     assets[name] = published;
 }
 

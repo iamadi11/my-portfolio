@@ -318,12 +318,12 @@ priv fn hud(mut v: web.View<()>) {
                 zone_button(4, "Contact", mut v)
             }
             v.div(class: "hud-tools") { v =>
+                v.p(id: "found", class: "found") { v => v.attr("role", "status") }
                 button("hud-tool", "menu", "Menu", mut v)
                 button("hud-tool", "leave", "Read as a page", mut v)
             }
         }
         v.div(id: "marks", class: "marks", decorative: true) { _ => () }
-        v.p(id: "found", class: "found") { v => v.attr("role", "status") }
         v.p(id: "hint", class: "hint") { v => v.attr("role", "status") }
         v.el("button", id: "prompt", class: "prompt") { v =>
             v.attr("type", "button")

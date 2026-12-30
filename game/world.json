@@ -29,7 +29,7 @@
             "y": 120,
             "solid": 34,
             "dist": 92,
-            "turn": 140,
+            "turn": 92,
             "lift": 16,
             "aim": 25
         },
@@ -43,7 +43,7 @@
             "y": -60,
             "solid": 0,
             "dist": 80,
-            "turn": 135,
+            "turn": 84,
             "lift": 10,
             "aim": 22
         },
@@ -57,7 +57,7 @@
             "y": 180,
             "solid": 30,
             "dist": 84,
-            "turn": 115,
+            "turn": 78,
             "lift": 12,
             "aim": 23
         },
@@ -71,7 +71,7 @@
             "y": 60,
             "solid": 30,
             "dist": 84,
-            "turn": 125,
+            "turn": 88,
             "lift": 14,
             "aim": 23
         },
@@ -85,7 +85,7 @@
             "y": -120,
             "solid": 26,
             "dist": 78,
-            "turn": 120,
+            "turn": 82,
             "lift": 12,
             "aim": 21
         },
@@ -99,7 +99,7 @@
             "y": 140,
             "solid": 0,
             "dist": 70,
-            "turn": 130,
+            "turn": 80,
             "lift": 9,
             "aim": 19
         },
@@ -112,10 +112,10 @@
             "r": 1950,
             "y": 100,
             "solid": 0,
-            "dist": 60,
-            "turn": 140,
+            "dist": 66,
+            "turn": 70,
             "lift": 9,
-            "aim": 17
+            "aim": 18
         },
         {
             "id": "project-mcp-ui",
@@ -127,7 +127,7 @@
             "y": 190,
             "solid": 14,
             "dist": 50,
-            "turn": 130,
+            "turn": 85,
             "lift": 8,
             "aim": 14
         },
@@ -141,7 +141,7 @@
             "y": 60,
             "solid": 0,
             "dist": 52,
-            "turn": 140,
+            "turn": 72,
             "lift": 8,
             "aim": 14
         },
@@ -155,7 +155,7 @@
             "y": 150,
             "solid": 14,
             "dist": 50,
-            "turn": 110,
+            "turn": 80,
             "lift": 6,
             "aim": 14
         },
@@ -169,7 +169,7 @@
             "y": 40,
             "solid": 14,
             "dist": 50,
-            "turn": 125,
+            "turn": 100,
             "lift": 7,
             "aim": 14
         },
@@ -233,7 +233,7 @@
             "y": 420,
             "solid": 20,
             "dist": 76,
-            "turn": 150,
+            "turn": -70,
             "lift": -6,
             "aim": 21
         }
@@ -279,9 +279,9 @@
         },
         {
             "id": "desert",
-            "near": "job-moresand-technologies",
-            "at": [-420, -250, 210],
-            "radius": 260
+            "near": "job-iiit-lucknow",
+            "at": [585, 200, 2876],
+            "radius": 150
         },
         {
             "id": "ice",

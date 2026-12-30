@@ -55,6 +55,14 @@ does not spin, the disc is thin with animated noise for gas, and brightness is c
 Fifty-three parts share one atlas and one material, so a whole site is a few draw calls. Two detail sets exist: the light one
 loads first, the full one after the world has opened. Each copy uses the one its size on screen deserves.
 
+Models are published gzipped (`.bin`) and unpacked in the browser, because Vercel does not list `.glb` among the files it
+compresses. Decoded images are closed once the graphics card has them. Programs are built once, against the picture's own
+target and a real reflection.
+
+One key light: the disc. The cluster, the work lights and the visitor's lamp only lift the shadows, so sites are placed with
+their lit side towards the visitor (`turn` in `game/world.json`). Everything within 130 m is drawn in full detail.
+After the film curve one pass smooths stair steps (`SMOOTH` in `post.ts`).
+
 ## Tiers
 
 On the first real interaction `home.js` reads the GPU name, memory, cores and pointer type. High, balanced and low change

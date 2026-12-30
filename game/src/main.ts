@@ -36,11 +36,14 @@ function tier(): Tier | null {
 type World = Awaited<ReturnType<(typeof import('./world'))['start']>>;
 let loading: Promise<World> | null = null;
 function load(): Promise<World> {
-    return (loading ??= import('./world').then(({ start }) =>
+    loading ??= import('./world').then(({ start }) =>
         start(tier()!, { calm, touch }, (done) => {
             if (enter.dataset.waiting) enter.textContent = `Charting the sky, ${Math.round(done * 100)}%`;
         })
-    ));
+    );
+    // A dropped connection may be back by the next press.
+    loading.catch(() => (loading = null));
+    return loading;
 }
 
 if ('WebGL2RenderingContext' in window) {
