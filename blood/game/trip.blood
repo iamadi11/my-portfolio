@@ -181,8 +181,8 @@ pub fn plan(c: game.flight.Craft, to: game.flight.Pose) -> Trip {
     let long: f32 = 0.0
     for i in 1..points.len() { long += points[i].sub(points[i - 1]).len() }
     let from = c.pose()
-    // Short hops take 1.2 to 2 seconds, the longest crossing 4.2.
-    let time = if long < 300.0 { 1.2 + 0.8 * long / 300.0 } else { 2.0 + 2.2 * std.f32.min(1.0, (long - 300.0) / 4000.0) }
+    // Short hops take 1.2 to 2 seconds. From one place to the next is a jump long enough to read a line, 4.8 at most.
+    let time = if long < 300.0 { 1.2 + 0.8 * long / 300.0 } else { 2.0 + 1.2 * std.f32.smoothstep(300.0, 700.0, long) + 1.6 * std.f32.min(1.0, (long - 300.0) / 4000.0) }
     let way = game.flight.facing(along(points, 0.3), along(points, 0.75))
     let turn = if long < SHORT { swing(from, to) } else { 2.0 * std.f32.max(swing(from, way), swing(way, to)) }
     // An eased turn peaks at one and a half times its average speed.
@@ -215,7 +215,7 @@ pub fn Trip.at(r: Trip, t: f32) -> game.flight.Pose {
 /// Strength of the long-trip effect.
 pub fn Trip.rush(r: Trip, t: f32) -> f32 {
     let s = std.f32.sin(std.f32.PI * std.f32.clamp(t / r.time, 0.0, 1.0))
-    s * s * std.f32.smoothstep(700.0, 1700.0, r.long)
+    s * s * std.f32.smoothstep(300.0, 1100.0, r.long)
 }
 
 /// The shot behind the page: a slow drift, with the hole beside the text on a wide screen and above it on a tall one.

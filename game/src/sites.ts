@@ -116,8 +116,8 @@ const SIZES: Record<string, number> = {
 /** Parts that keep turning where they stand: dishes track, solar wings follow the light. */
 const TURNS: Record<string, (m: Matrix4, t: number) => Matrix4> = {
     dish: (m, t) => m.makeRotationY(0.55 * Math.sin(t * 0.17)),
-    array: (m, t) => m.makeRotationX(0.45 * Math.sin(t * 0.1)),
-    irosa: (m, t) => m.makeRotationX(0.45 * Math.sin(t * 0.13)),
+    array: (m, t) => m.makeRotationX(0.14 * Math.sin(t * 0.1)),
+    irosa: (m, t) => m.makeRotationX(0.14 * Math.sin(t * 0.13)),
 };
 
 /** Ships that come in, stay docked a while and leave: the port, and the way out from it. */
@@ -1229,7 +1229,9 @@ void main() {
 
             // Work lights
             const p = places[nearest];
-            const strength = nearest === 0 ? 0 : Math.max(0, 1 - away[nearest] / 260);
+            // The moon base has only the disc's own light, and hard shadows from it.
+            const strength =
+                nearest === 0 || p.id === 'job-iiit-lucknow' ? 0 : Math.max(0, 1 - away[nearest] / 260);
             const across = v.set(p.eye[0] - p.at[0], 0, p.eye[2] - p.at[2]).normalize();
             const reach = p.zone === 'archive' ? 7 : 26;
             const [l0, l1] = work;

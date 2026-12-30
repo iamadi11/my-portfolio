@@ -59,6 +59,7 @@ async function plain(browser) {
     await page.goto(base);
     assert.equal(await page.locator('h1').count(), 1);
     assert.equal(await page.locator('#enter').isVisible(), false, 'no dead 3D button');
+    assert.equal(await page.locator('#next').isVisible(), false, 'no dead next button');
     for (const id of ['profile', 'experience', 'projects', 'toolkit', 'contact'])
         assert.ok(await page.locator(`#${id}`).isVisible(), id);
     // What a panel folds behind "More" in the 3D world is all open here.
@@ -132,6 +133,7 @@ async function desktop(browser) {
     for (const id of ['profile', 'experience', 'projects', 'toolkit', 'contact'])
         assert.ok(await page.locator(`#${id}`).isVisible(), `${id} on the page`);
     assert.ok(await page.locator('.more .role-list').first().isVisible(), 'the page is unfolded');
+    assert.equal(await page.locator('#next').isVisible(), false, 'no next button on the page');
     await page.locator('#enter').click();
     await inWorld(page);
     await page.waitForTimeout(1500);
@@ -145,6 +147,25 @@ async function desktop(browser) {
     await page.waitForTimeout(1200);
     await page.keyboard.up('KeyW');
     assert.ok(!before.equals(await page.locator('#world').screenshot()), 'flying changes the view');
+
+    // A trip tells how old the light is where it goes, with the date the page gives.
+    await page.locator('[data-do=menu]').click();
+    await page.locator('#places button', { hasText: 'IIIT Lucknow' }).click();
+    await page.waitForFunction(() => document.querySelector('#tale.is-told'));
+    assert.match(
+        await page.locator('#tale').textContent(),
+        /^\d+\.\d light-years out\. This light left in August 2017\./
+    );
+    await until(page, 'job-iiit-lucknow');
+    // The story goes on from there: the button, or N.
+    assert.match(await page.locator('#next').textContent(), /^Next: Eidos\d+\.\d light-years$/);
+    await page.locator('#next').click();
+    await until(page, 'project-eidos');
+    await page.keyboard.press('KeyN');
+    await until(page, 'project-mcp-ui');
+    await page.keyboard.press('Escape');
+    await until(page, null);
+    assert.equal(await page.locator('#next').isVisible(), false, 'nothing next without a panel');
 
     // Every place opens its own article from the menu and closes with Escape.
     const places = await page.locator('#places button').count();

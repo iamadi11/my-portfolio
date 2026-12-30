@@ -60,14 +60,15 @@ vec3 stars(vec3 d, float spread) {
         vec3 cell = floor(p);
         vec3 h = hash3(cell + float(layer) * 71.0);
         // Only cells the sphere of directions passes through the middle of can hold a whole star.
-        vec3 at = normalize(cell + 0.25 + 0.5 * h);
+        vec3 at = normalize(cell + 0.08 + 0.84 * h);
         float near = length(at - d) * scale;
         vec3 k = hash3(cell.zxy + 11.0 + float(layer) * 7.0);
         float size = (layer == 0 ? 0.050 : 0.085);
         float px = spread * scale;
         float wide = max(size, px * 0.8);
-        float bright = pow(k.x, layer == 0 ? 22.0 : 13.0) * (layer == 0 ? 26.0 : 2.0) * (size * size) / (wide * wide);
-        float inside = step(abs(length(cell + 0.25 + 0.5 * h) - scale), 0.5);
+        // As in a real sky: for every star, nearly three that are half as bright, and a rare one that outshines them all.
+        float bright = min(pow(1.0 - k.x, -0.72) * (layer == 0 ? 0.16 : 0.085), 60.0) * (size * size) / (wide * wide);
+        float inside = step(abs(length(cell + 0.08 + 0.84 * h) - scale), 0.5);
         vec3 tint = mix(vec3(1.0, 0.72, 0.5), vec3(0.62, 0.77, 1.0), smoothstep(0.15, 0.8, k.y));
         sum += tint * bright * inside * exp(-near * near / (wide * wide) * 2.2);
     }
@@ -81,6 +82,17 @@ vec3 heavens(vec3 d, float spread) {
     c *= c * skyGain;
     // Thick cloud hides the stars behind it.
     return c + stars(d, spread) * (1.0 - 0.9 * smoothstep(0.03, 0.3, dot(c, vec3(0.333))));
+}
+
+/** Near light speed the sky crowds together ahead, brighter and bluer, and thins out red behind. */
+vec3 rushed(vec3 d) {
+    float b = warp * 0.86, mu = dot(d, heading), from = (mu - b) / (1.0 - b * mu);
+    vec3 side = d - mu * heading;
+    return from * heading + side * sqrt(max(1.0 - from * from, 0.0) / max(1.0 - mu * mu, 1e-6));
+}
+vec3 shifted(vec3 c, vec3 d) {
+    float b = warp * 0.86, k = sqrt(1.0 - b * b) / (1.0 - b * dot(d, heading));
+    return c * k * k * mix(vec3(1.0), k > 1.0 ? vec3(0.72, 0.9, 1.25) : vec3(1.2, 0.72, 0.5), min(abs(k - 1.0), 1.0));
 }
 
 /** Colour of a glowing body, from ember to blue-white. */
@@ -189,8 +201,11 @@ void main() {
         out_ = cos(last) * up + sin(last) * across;
     }
     if (clear > 0.002) {
+        vec3 seen = out_;
+        if (warp > 0.0) out_ = rushed(out_);
         float stretch = min(length(fwidth(out_)) * 0.7, 0.2);
-        light += clear * heavens(out_, max(stretch, spread));
+        vec3 c = heavens(out_, max(stretch, spread));
+        light += clear * (warp > 0.0 ? shifted(c, seen) : c);
     }
     // The ring of light round the shadow is thinner than a pixel: average several rays across it.
     if (abs(off - edge) < px * 7.0) {
@@ -242,6 +257,12 @@ void main() {
     return {
         mesh,
         uniforms: material.uniforms,
+        /** `way`: the last step taken. `rush`: how close to the speed of light it looks, 0 to 1. */
+        fly(way: Vector3, rush: number) {
+            const moved = way.lengthSq() > 0.01;
+            material.uniforms.warp.value = moved ? rush : 0;
+            if (moved) material.uniforms.heading.value.copy(way).normalize();
+        },
         /** `eye` is relative to the hole, in Schwarzschild radii. `trace` fills the table for a distance. */
         update(eye: Vector3, time: number, trace: (r: number, into: Float32Array) => void) {
             const r = eye.length();

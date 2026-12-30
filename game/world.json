@@ -96,10 +96,10 @@
             "action": "Read",
             "az": -96,
             "r": 2350,
-            "y": 140,
+            "y": -480,
             "solid": 0,
             "dist": 70,
-            "turn": 80,
+            "turn": 116,
             "lift": 9,
             "aim": 19
         },
@@ -280,7 +280,7 @@
         {
             "id": "desert",
             "near": "job-iiit-lucknow",
-            "at": [585, 200, 2876],
+            "at": [585, 820, 2876],
             "radius": 150
         },
         {

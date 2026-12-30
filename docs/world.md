@@ -60,7 +60,8 @@ compresses. Decoded images are closed once the graphics card has them. Programs 
 target and a real reflection.
 
 One key light: the disc. The cluster, the work lights and the visitor's lamp only lift the shadows, so sites are placed with
-their lit side towards the visitor (`turn` in `game/world.json`). Everything within 130 m is drawn in full detail.
+their lit side towards the visitor (`turn` in `game/world.json`). The moon base has no work lights and little fill, so its
+shadows are hard. Everything within 130 m is drawn in full detail.
 After the film curve one pass smooths stair steps (`SMOOTH` in `post.ts`).
 
 ## Tiers
@@ -73,6 +74,17 @@ frames stay slow and raises it again when they do not. Visitors can pick a tier 
 A visit to `/` opens in the world by itself: a script in the head marks the page `to-world` before the first paint, the
 long page stays hidden, and the flight starts when the world has loaded. A link to a part of the page (`/#projects`),
 reduced motion, data saving, a 2G or 3G line or no WebGL 2 gives the page instead, and "Read as a page" always does.
+
+## Distances and the story
+
+Distances are shown in light-years. This is a storytelling scale, not a physical one. Light from N light-years away left N
+years ago, so each career stop counts as as many light-years from the arrival station as years have passed since its first
+role began, and flying outwards is flying back through the career. The dates are read from the page. Places without a date use
+one fixed scale (`LIGHT_YEAR` in `world.ts`), so numbers for different places are not on one ruler.
+
+A flight shows one line about where it goes (`TALES` in `world.ts`). A panel ends with the next place, also on `N`; after the
+last one it leads to whatever is still unseen. During a jump the shader crowds the stars forward and shifts their colour, as
+near light speed. All of this is in the TypeScript renderer; Blood flies the trip and says how fast it is.
 
 ## Panels, boards and traffic
 

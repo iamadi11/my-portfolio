@@ -19,7 +19,25 @@ const KEYS: Record<string, [number, number, number]> = {
     KeyR: [0, 0, 1],
     KeyF: [0, 0, -1],
 };
-const metres = (d: number) => (d < 1000 ? `${Math.round(d / 10) * 10} m` : `${(d / 1000).toFixed(1)} km`);
+/** Metres of this small universe that count as one light-year, for places without a date. */
+const LIGHT_YEAR = 320;
+const YEAR = 365.25 * 864e5;
+/** One line for the way to each place, from what stands there and what the page says. */
+const TALES: Record<string, string> = {
+    'job-amby-tech': 'The newest light. This yard is still being built.',
+    'job-cashfree-payments': 'Payments pass a gate here. Rules decide which go through.',
+    'job-moresand-technologies': 'An older station, rebuilt while it kept flying.',
+    'job-tata-1mg': 'The longest stay, and the most to show for it.',
+    'job-o9-solutions': 'The first station after college.',
+    'job-iiit-lucknow': 'The oldest light. It all starts here.',
+    'project-eidos': 'My own projects begin here. Cut the line, and no write is lost.',
+    'project-mcp-ui': 'Every version stays. One light shows which is live.',
+    'project-spatial': 'A reader walks the frames and finds the slow one.',
+    'project-sidecar': 'A picture arrives in pieces: rough first, then sharp.',
+    'project-video-light-sync': 'The lamps take their colour from the screen.',
+    'skills-languages': 'Close to the hole: the tools behind everything you saw.',
+    contact: 'The last dish points outwards. The next signal is yours to send.',
+};
 const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 /** What the object in front of you is doing, in words. */
@@ -83,6 +101,21 @@ export async function start(
             })),
         ])
     );
+    // Light from N light-years away left N years ago. A place with a date stands as far out as its light is old, seen
+    // from the station, so flying outwards is flying back through the career. The dates come from the page.
+    const begun = places.map((p) => {
+        const all = document.querySelectorAll(`#${p.id} .job-roles .role-title span`);
+        const [from] = all[all.length - 1]?.textContent!.split(' –') ?? [];
+        return from ? new Date(`1 ${from}`) : null;
+    });
+    const scale = places.map(({ at }, i) => {
+        const home = places[0].at;
+        const out = Math.hypot(at[0] - home[0], at[1] - home[1], at[2] - home[2]);
+        return begun[i] ? (out * YEAR) / Math.max(Date.now() - +begun[i], YEAR / 10) : LIGHT_YEAR;
+    });
+    const lightYears = (i: number, metres: number) =>
+        `${Math.max(0.1, metres / scale[i]).toFixed(1)} light-years`;
+
     const scene = await createScene(canvas, sim, tier, url, (d) => progress(0.05 + d * 0.9), results);
     scene.refine()?.catch((e: unknown) => console.warn('Staying with light detail:', e));
 
@@ -191,7 +224,7 @@ export async function start(
             el.classList.toggle('is-found', (state & 3) === 2);
             el.classList.toggle('is-target', target || hover);
             el.classList.toggle('is-named', target || hover || named.includes(i));
-            const text = metres(d);
+            const text = lightYears(i, d);
             if (far.textContent !== text) far.textContent = text;
         });
     }
@@ -225,6 +258,42 @@ export async function start(
         const title = article.querySelector<HTMLElement>('h2, h3')!;
         title.tabIndex = -1;
         title.focus({ preventScroll: true });
+    }
+    const next = $<HTMLButtonElement>('#next');
+    /** The story goes place by place; after the last one, back to whatever is still unseen. */
+    let ahead = -1;
+    function follow(f: Float32Array) {
+        const missed = places.findIndex((_, i) => !(f[F.found] & (1 << i)));
+        ahead = active < 0 ? -1 : active + 1 < places.length ? active + 1 : missed;
+        next.hidden = ahead < 0;
+        if (ahead < 0) return;
+        const far = document.createElement('small');
+        far.textContent = lightYears(ahead, f[MARKS + ahead * 4 + 2]);
+        next.replaceChildren(`Next: ${places[ahead].label}`, far);
+    }
+    const tale = $('#tale');
+    /** Milliseconds a line stays up. It is held while flying, and long enough after to finish reading. */
+    let reading_ = 0;
+    let bound = -1;
+    function tell(small: string, line = '') {
+        reading_ = 4000;
+        const b = document.createElement('b');
+        b.textContent = small;
+        tale.replaceChildren(b, line);
+        tale.classList.add('is-told');
+    }
+    function hush(ms: number, flying: boolean) {
+        if (reading_ > 0 && !flying && (reading_ -= ms) <= 0) tale.classList.remove('is-told');
+    }
+    /** What a flight says: how old the light is where it goes. */
+    function depart(i: number, metres: number) {
+        const from = begun[i];
+        const month = from?.toLocaleDateString('en', { month: 'long', year: 'numeric' });
+        const age = from && (Math.max(Date.now() - +from, YEAR / 10) / YEAR).toFixed(1);
+        tell(
+            from ? `${age} light-years out. This light left in ${month}.` : `${lightYears(i, metres)} away.`,
+            TALES[places[i].id]
+        );
     }
     let said = '';
     function describe(f: Float32Array) {
@@ -283,6 +352,11 @@ export async function start(
         if (events & EVENT.use) sound.click();
         if (events & EVENT.found) sound.found();
         if (events & EVENT.trip) sound.rush();
+        if (f[F.target] !== bound && (bound = f[F.target]) >= 0) depart(bound, f[MARKS + bound * 4 + 2]);
+        if (events & EVENT.found && f[F.foundN] === places.length)
+            tell(`All ${places.length} signals found.`, 'The next one is yours to send.');
+        root.classList.toggle('is-jumping', f[F.rush] > 0.05);
+        hush(ms, f[F.target] >= 0);
         sound.engine(f[F.speed], f[F.rush], f[F.heat]);
         const now_ = f[F.intro] < 1;
         if (now_ !== opening) root.classList.toggle('is-opening', (opening = now_));
@@ -293,7 +367,10 @@ export async function start(
         if (events & EVENT.fell) headFor(0);
         const place = Math.max(f[F.target], f[F.active], f[F.near]);
         if (place >= 0) headFor(zoneOf[place]);
-        if (f[F.active] !== active) show(f[F.active]);
+        if (f[F.active] !== active) {
+            show(f[F.active]);
+            follow(f);
+        }
         const close = active < 0 ? f[F.near] : -1;
         if (close !== near) {
             near = close;
@@ -307,11 +384,11 @@ export async function start(
         hintAt(
             f[F.heat] > 0.35
                 ? 'The hole is pulling you in. Turn away and hold Shift to leave.'
-                : opening || active >= 0 || moved || near >= 0
+                : opening || active >= 0 || moved || near >= 0 || bound >= 0
                   ? ''
                   : prefs.touch
-                    ? 'Each ring is a signal. Tap one to fly there, or drag to look around.'
-                    : 'Each ring is a signal. Click one to fly there, or use W A S D and drag to look.'
+                    ? 'Far light is old light: fly out, and you fly back through my career. Tap a ring to go there, or drag to look.'
+                    : 'Far light is old light: fly out, and you fly back through my career. Click a ring to go there, or use W A S D and drag to look.'
         );
         describe(f);
     }
@@ -342,6 +419,7 @@ export async function start(
         }
         const onControl = (e.target as Element).closest('a, button');
         if (!e.repeat && (e.code === 'KeyE' || (e.code === 'Enter' && !onControl))) input.use = true;
+        if (!e.repeat && e.code === 'KeyN' && ahead >= 0) input.go = ahead;
         // An open panel scrolls with the arrow keys instead.
         if (active < 0 && (KEYS[e.code] || e.code.startsWith('Arrow') || e.code.startsWith('Shift'))) {
             held.add(e.code);
@@ -462,6 +540,9 @@ export async function start(
             case 'use':
                 input.use = true;
                 break;
+            case 'next':
+                input.go = ahead;
+                break;
             case 'close':
                 input.close = true;
                 break;
@@ -501,9 +582,11 @@ export async function start(
         document.querySelectorAll<HTMLDetailsElement>('.more').forEach((d) => (d.open = true));
         const from = open();
         input.close = true;
-        active = near = -1;
+        active = near = ahead = -1;
+        reading_ = 0;
+        tale.classList.remove('is-told');
         from?.classList.remove('is-open');
-        root.classList.remove('in-world', 'has-panel');
+        root.classList.remove('in-world', 'has-panel', 'is-jumping');
         hud.hidden = prompt.hidden = true;
         root.classList.remove('is-opening');
         fade.style.opacity = '0';

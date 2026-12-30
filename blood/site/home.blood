@@ -382,6 +382,7 @@ priv fn hud(mut v: web.View<()>) {
         }
         v.div(id: "marks", class: "marks", decorative: true) { _ => () }
         v.p(id: "hint", class: "hint") { v => v.attr("role", "status") }
+        v.p(id: "tale", class: "tale") { v => v.attr("role", "status") }
         v.el("button", id: "prompt", class: "prompt") { v =>
             v.attr("type", "button")
             v.attr("data-do", "use")
@@ -415,7 +416,7 @@ priv fn hud(mut v: web.View<()>) {
                 }
             }
         }
-        v.p(class: "menu-keys") { v => v.text("W A S D or arrows to fly, drag to look, R and F to rise and sink, Shift for speed. Click a signal to go there, E to open it, Escape to close it.") }
+        v.p(class: "menu-keys") { v => v.text("W A S D or arrows to fly, drag to look, R and F to rise and sink, Shift for speed. Click a signal to go there, E to open it, N for the next one, Escape to close it.") }
         button("act act-main", "resume", "Keep flying", mut v)
     }
     v.div(id: "fade", class: "fade", decorative: true) { _ => () }
@@ -432,6 +433,7 @@ pub fn draw(c: site.content.Content, mut v: web.View<()>) {
         projects(c, mut v)
         toolkit(c, mut v)
         contact(c, mut v)
+        v.el("button", id: "next", class: "panel-next") { v => v.attr("type", "button"); v.attr("data-do", "next") }
     }
     hud(mut v)
 }

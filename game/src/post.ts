@@ -53,8 +53,10 @@ void main() {
     if (rush > 0.001) {
         // Speed smears the edge of the view towards the middle.
         c = vec3(0.0);
-        for (int i = 0; i < 8; i++) c += texture2D(frame, uv_ - out_ * rush * 0.16 * float(i) / 8.0).rgb;
-        c /= 8.0;
+        // Every pixel starts a little further along, so the copies melt into one line.
+        float first = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+        for (int i = 0; i < 14; i++) c += min(texture2D(frame, uv_ - out_ * rush * 0.16 * (float(i) + first) / 14.0).rgb, vec3(12.0));
+        c /= 14.0;
     } else c = texture2D(frame, uv_).rgb;
     c = mix(c, texture2D(halo, uv_).rgb, glow);
     float edge = dot(out_ * vec2(min(aspect, 1.6), 1.0), out_ * vec2(min(aspect, 1.6), 1.0));

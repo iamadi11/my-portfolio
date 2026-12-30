@@ -22,7 +22,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { createHole } from './hole';
 import { noiseTexture } from './noise';
 import { createPost } from './post';
-import { F, rs, type Sim } from './sim';
+import { F, places, rs, type Sim } from './sim';
 import { createSites, type Result } from './sites';
 import { breathe, modelLoader, textureLoader, type Tier, type Url } from './textures';
 import { CLUSTER, createWorlds } from './worlds';
@@ -104,9 +104,12 @@ export async function createScene(
         light = next;
         scene.add(hole.mesh);
     }
-    scene.environmentIntensity = 1.6;
 
     const eye = new Vector3();
+    const was = new Vector3();
+    const ground = new Vector3(
+        ...(places.find((p) => p.id === 'job-iiit-lucknow')!.at as [number, number, number])
+    );
     const look = new Vector3();
     const small = new Vector3();
     let [width, height] = [0, 0];
@@ -125,10 +128,15 @@ export async function createScene(
         }
         camera.updateMatrixWorld();
         hole.update(small.copy(eye).divideScalar(rs), f[F.clock], sim.trace);
+        hole.fly(small.subVectors(eye, was), f[F.rush]);
+        was.copy(eye);
         worlds.update(eye, f[F.clock], dt);
         sites.update(f, eye);
 
-        disc.intensity = 8 * f[F.light];
+        // On the moon nothing around sends light back into the shade, so it stays dark and the lit side looks harder.
+        const bare = 1 - MathUtils.smoothstep(eye.distanceTo(ground), 120, 420);
+        scene.environmentIntensity = MathUtils.lerp(1.6, 0.5, bare);
+        disc.intensity = 8 * f[F.light] * (1 + 1.6 * bare);
         // The shadow box travels with the visitor, in whole steps so its edges do not crawl.
         disc.target.position
             .copy(eye)
@@ -144,7 +152,7 @@ export async function createScene(
             .copy(eye)
             .addScaledVector(small.set(-look.z, 0, look.x).normalize(), -0.75)
             .addScaledVector(camera.up, 0.6);
-        flood.intensity = sites.indoors(eye) ? 0 : 0.4;
+        flood.intensity = sites.indoors(eye) ? 0 : MathUtils.lerp(0.4, 0.08, bare);
         if (f[F.rush] < 0.4 && eye.distanceTo(seen) > 260) reflect();
 
         renderer.info.reset();

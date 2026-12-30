@@ -117,7 +117,12 @@ float belts(vec2 uv) {
 void main() {
     vec2 uv = vUv + vec2(drift, 0.0);
     vec3 n = normalize(vN), t = normalize(vT), b = cross(n, t);
+    // The picture again, much smaller and without its broad shapes, for what it is too coarse to show from close by.
+    vec2 fine = uv * (banded > 0.5 ? vec2(4.0, 11.0) : vec2(7.0, 5.0));
+    vec2 curl = texture2D(map, fine).rg - textureLod(map, fine, 5.0).rg;
+    if (banded > 0.5) uv += curl * vec2(0.012, 0.004);
     float h = banded > 0.5 ? belts(uv) : high(uv);
+    h += (curl.x + curl.y) * (banded > 0.5 ? 0.16 : 0.3) * smoothstep(0.03, 0.2, min(vUv.y, 1.0 - vUv.y));
     if (relief > 0.0) {
         // Treat pale ground as high ground: enough to catch the light along craters and ridges.
         // Four texels apart and blurred, or the slope shows the picture's compression instead of the ground.
