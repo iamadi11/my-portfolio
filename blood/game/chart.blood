@@ -1,0 +1,164 @@
+/// The map: where the sites are, where they show on screen, and which have been found.
+namespace game.chart
+
+const ROW: u64 = 10
+pub const PLACES: u64 = game.layout.PLACES.len() / ROW
+pub const ZONES: u64 = game.layout.ZONES.len() / 6
+pub const ALL: u32 = (1 << PLACES.to_u32()) - 1
+/// Flying this close to a site finds it. The skills stand in a row, so each needs a closer look.
+const FIND: f32 = 70.0
+const FIND_SKILL: f32 = 21.0
+/// How far from a marker a pointer still picks it, in half screen heights.
+const PICK: f32 = 0.06
+
+pub fn site(i: u64) -> game.flight.V3 { game.flight.at(game.layout.PLACES, i * ROW) }
+pub fn solid(i: u64) -> f32 { game.layout.PLACES[i * ROW + 3] }
+pub fn eye(i: u64) -> game.flight.V3 { game.flight.at(game.layout.PLACES, i * ROW + 4) }
+
+/// Metres to the closest site.
+pub fn nearest(p: game.flight.V3) -> f32 {
+    let best: f32 = 1000000.0
+    for i in 0..PLACES {
+        let d = site(i).sub(p)
+        best = std.f32.min(best, d.dot(d))
+    }
+    std.f32.sqrt(best)
+}
+
+/// Where a visitor stops to read place `i`. On a tall screen the panel covers the lower half, so the site moves to
+/// the middle of the upper half and the eye steps back until it fits the width.
+pub fn stop(i: u64, aspect: f32, fov: f32) -> game.flight.Pose {
+    let from = eye(i)
+    if aspect >= 1.0 { return game.flight.facing(from, game.flight.at(game.layout.PLACES, i * ROW + 7)) }
+    let half = std.f32.tan(fov / 2.0)
+    let back = std.f32.max(1.0, 0.36 / (0.85 * aspect * half))
+    let p = game.flight.facing(site(i).add(from.sub(site(i)).mul(back)), site(i))
+    game.flight.Pose { pitch: p.pitch - std.f32.atan(0.48 * half), ..p }
+}
+
+pub fn arrival(zone: u64) -> game.flight.Pose {
+    game.flight.facing(game.flight.at(game.layout.ZONES, zone * 6), game.flight.at(game.layout.ZONES, zone * 6 + 3))
+}
+
+/// What the camera sees.
+@derive(Copy)
+pub struct View {
+    pub eye: game.flight.V3
+    pub ahead: game.flight.V3
+    pub right: game.flight.V3
+    pub up: game.flight.V3
+    pub fov: f32
+    pub aspect: f32
+}
+
+pub fn view(p: game.flight.Pose, bank: f32, fov: f32, aspect: f32) -> View {
+    let ahead = game.flight.forward(p.yaw, p.pitch)
+    let (sy, cy) = std.f32.sin_cos(p.yaw)
+    let right = game.flight.v3(cy, 0.0, sy)
+    // right × ahead
+    let up = game.flight.v3(-sy * ahead.y, sy * ahead.x - cy * ahead.z, cy * ahead.y)
+    let (sb, cb) = std.f32.sin_cos(bank)
+    View { eye: p.at, ahead, right: right.mul(cb).sub(up.mul(sb)), up: up.mul(cb).add(right.mul(sb)), fov, aspect }
+}
+
+/// A point on screen: x right and y up, both -1 to 1, and its distance.
+@derive(Copy, Show)
+pub struct Mark { pub x: f32, pub y: f32, pub far: f32, pub shown: bool }
+
+pub fn mark(v: View, p: game.flight.V3) -> Mark {
+    let d = p.sub(v.eye)
+    let far = d.len()
+    let deep = d.dot(v.ahead)
+    if deep <= 0.1 { return Mark { x: 0.0, y: 0.0, far, shown: false } }
+    let k = 1.0 / (deep * std.f32.tan(v.fov / 2.0))
+    let x = d.dot(v.right) * k / v.aspect
+    let y = d.dot(v.up) * k
+    Mark { x, y, far, shown: std.f32.abs(x) < 1.0 && std.f32.abs(y) < 1.0 }
+}
+
+/// The place whose marker is under the pointer, or -1.
+pub fn pick(v: View, x: f32, y: f32) -> f32 {
+    let best = PICK
+    let found: f32 = -1.0
+    for i in 0..PLACES {
+        let m = mark(v, site(i))
+        let d = std.f32.hypot((m.x - x) * v.aspect, m.y - y)
+        if m.shown && d < best {
+            best = d
+            found = i.to_f32()
+        }
+    }
+    found
+}
+
+/// The place a visitor could open from here, or -1: beside its viewing spot, or close and in the middle of the view.
+pub fn reach(v: View) -> f32 {
+    let best: f32 = 9.0
+    let found: f32 = -1.0
+    for i in 0..PLACES {
+        let spot = stop(i, v.aspect, v.fov).at
+        let room = spot.sub(site(i)).len()
+        let m = mark(v, site(i))
+        let ahead = m.shown && std.f32.abs(m.x) < 0.5 && std.f32.abs(m.y) < 0.5
+        if !(ahead && m.far < room * 1.4) && spot.sub(v.eye).len() > room * 0.35 { continue }
+        // The one nearest the middle of the view wins.
+        let off = if m.shown { std.f32.hypot(m.x, m.y) } else { 2.0 }
+        if off < best {
+            best = off
+            found = i.to_f32()
+        }
+    }
+    found
+}
+
+/// Adds a place to the found ones. False when it was already there.
+pub fn find(mut found: u32, i: u64) -> bool {
+    let bit: u32 = 1 << i.to_u32()
+    if found & bit != 0 { return false }
+    found = found | bit
+    true
+}
+
+/// Finds the places the craft is flying past. True when any is new.
+pub fn look_around(mut found: u32, v: View) -> bool {
+    let new = false
+    for i in 0..PLACES {
+        let skill = i >= game.layout.SKILLS_LANGUAGES && i <= game.layout.SKILLS_TESTING_TOOLING
+        let m = mark(v, site(i))
+        if m.shown && m.far < (if skill { FIND_SKILL } else { FIND }) && find(mut found, i) { new = true }
+    }
+    new
+}
+
+test "a point straight ahead is in the middle of the screen, whatever the pose" {
+    let d = game.flight.Dice { seed: 5 }
+    for _ in 0..200u64 {
+        let p = game.flight.Pose { at: d.direction().mul(2000.0), yaw: d.between(-9.0, 9.0), pitch: d.between(-1.3, 1.3) }
+        let v = view(p, d.between(-0.2, 0.2), 1.0, 1.6)
+        let m = mark(v, p.at.add(game.flight.forward(p.yaw, p.pitch).mul(300.0)))
+        assert m.shown && std.f32.abs(m.x) < 0.001 && std.f32.abs(m.y) < 0.001
+        assert !mark(v, p.at.sub(v.ahead.mul(300.0))).shown
+        assert std.f32.abs(mark(v, p.at.add(v.ahead).add(v.up.mul(std.f32.tan(0.5) * 0.5))).y - 0.5) < 0.001
+        assert mark(v, p.at.add(v.ahead).add(v.right.mul(0.1))).x > 0.0
+    }
+    let level = view(game.flight.Pose { at: game.flight.ZERO, yaw: 0.0, pitch: 0.0 }, 0.0, 1.0, 1.6)
+    assert level.up == game.flight.UP && level.right.x == 1.0 && level.ahead.z == -1.0
+}
+
+test "every viewing spot shows its site clear of the panel" {
+    for i in 0..PLACES {
+        // Wide: left of the middle, except inside the station, which is all around. Tall: centred in the upper half.
+        let wide = mark(view(stop(i, 1.6, 0.95), 0.0, 0.95, 1.6), site(i))
+        assert wide.shown && (i == game.layout.PROFILE || wide.x < -0.05)
+        let tall = mark(view(stop(i, 0.46, 1.1), 0.0, 1.1, 0.46), site(i))
+        assert tall.shown && std.f32.abs(tall.x) < 0.01 && tall.y > 0.35 && tall.y < 0.65
+        assert !game.flight.is_inside(stop(i, 1.6, 0.95).at) && !game.flight.is_inside(stop(i, 0.46, 1.1).at)
+    }
+}
+
+test "standing at a viewing spot reaches that place" {
+    for i in 0..PLACES {
+        assert reach(view(stop(i, 1.6, 0.95), 0.0, 0.95, 1.6)) == i.to_f32()
+        assert reach(view(stop(i, 0.46, 1.1), 0.0, 1.1, 0.46)) == i.to_f32()
+    }
+}

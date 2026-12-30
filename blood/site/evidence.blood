@@ -1,0 +1,81 @@
+/// Links each listed skill to the roles and projects whose own text mentions it.
+namespace site.evidence
+
+pub struct Place { pub name: str, pub text: str }
+
+/// Lower case, separators folded to one space, padded so every term has a space on each side.
+priv fn fold(s: str) -> str {
+    let out = std.bytes.Bytes.new()
+    out.push_byte(' ')
+    let spaced = true
+    for i in 0..s.len() {
+        let b = web.to_lower_ascii(s.byte(i))
+        let word = (b >= 'a' && b <= 'z') || (b >= '0' && b <= '9') || b == '.' || b == '#'
+        if word {
+            out.push_byte(b)
+            spaced = false
+        } else if !spaced {
+            out.push_byte(' ')
+            spaced = true
+        }
+    }
+    if !spaced { out.push_byte(' ') }
+    std.text.from_utf8_lossy(out.view_of()).replace(". ", " ")
+}
+
+/// Other spellings the canonical text uses for the same skill.
+priv fn spellings(skill: str) -> Vec<str> {
+    match skill {
+        "JavaScript (ES2022+)" => ["javascript"],
+        "Node.js" => ["node.js", "node"],
+        "Express.js" => ["express.js", "express"],
+        "Micro-frontends" => ["micro frontend", "micro frontends"],
+        "Service Workers" => ["service worker", "service workers"],
+        _ => [skill.clone()],
+    }
+}
+
+pub fn mentions(text: str, skill: str) -> bool {
+    let folded = fold(text)
+    // "React Query" and "React Testing Library" are not evidence of React itself.
+    let hay = if skill == "React" { folded.replace(" react query ", " ").replace(" react testing library ", " ") } else { folded }
+    let names = spellings(skill)
+    for i in 0..names.len() {
+        if hay.contains(fold(names[i])) { return true }
+    }
+    false
+}
+
+/// Roles then projects, in page order; one entry per employer. Roles with no published detail are left out.
+pub fn places(c: site.content.Content) -> Vec<Place> {
+    let out: Vec<Place> = []
+    for i in 0..c.experience.len() {
+        let r = c.experience[i]
+        if r.highlights.is_empty() { continue }
+        let text = "${r.stack}, ${std.text.join(r.highlights, ", ")}"
+        let known = false
+        for j in 0..out.len() {
+            if out[j].name == r.org {
+                out[j].text = "${out[j].text}, ${text}"
+                known = true
+            }
+        }
+        if !known { out.push(Place { name: r.org.clone(), text }) }
+    }
+    for i in 0..c.projects.len() {
+        let p = c.projects[i]
+        out.push(Place { name: p.title.clone(), text: "${std.text.join(p.stack, ", ")}, ${p.summary}" })
+    }
+    out
+}
+
+test "matching is by whole word and knows aliases" {
+    assert mentions("React, TypeScript, Zustand", "React")
+    assert !mentions("React Query, Jest", "React")
+    assert mentions("React and React Query", "React")
+    assert mentions("a schema-driven, micro-frontend fraud rule engine", "Micro-frontends")
+    assert mentions("(React, Node.js, service-worker caching)", "Service Workers")
+    assert mentions("React, Node, Redis", "Node.js")
+    assert mentions("Built with SSE.", "SSE")
+    assert !mentions("GitHub", "Git")
+}

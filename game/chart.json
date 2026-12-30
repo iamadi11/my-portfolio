@@ -1,0 +1,232 @@
+{
+    "rs": 100,
+    "disc": [2.7, 11.5],
+    "places": [
+        {
+            "id": "profile",
+            "zone": "hub",
+            "label": "Aditya Raj",
+            "action": "Read the chart",
+            "at": [0, 170, 1750],
+            "eye": [-5.5, 171.2, 1759.5],
+            "look": [2.5, 169.8, 1744]
+        },
+        {
+            "id": "job-amby-tech",
+            "zone": "career",
+            "label": "Amby Tech",
+            "action": "Read",
+            "at": [-570.125, 120, 1864.794],
+            "eye": [-647.283, 136, 1914.901],
+            "look": [-556.509, 120, 1885.761]
+        },
+        {
+            "id": "job-cashfree-payments",
+            "zone": "career",
+            "label": "Cashfree Payments",
+            "action": "Change the rule",
+            "at": [-1170.974, -60, 1803.142],
+            "eye": [-1249.226, -50, 1819.775],
+            "look": [-1166.4, -60, 1824.661]
+        },
+        {
+            "id": "job-moresand-technologies",
+            "zone": "career",
+            "label": "Moresand Technologies",
+            "action": "Read",
+            "at": [-1523.447, 180, 1371.718],
+            "eye": [-1600.769, 192, 1338.896],
+            "look": [-1532.434, 180, 1392.889]
+        },
+        {
+            "id": "job-tata-1mg",
+            "zone": "career",
+            "label": "Tata 1mg",
+            "action": "Read",
+            "at": [-2067.226, 60, 1008.254],
+            "eye": [-2140.694, 74, 967.53],
+            "look": [-2078.377, 60, 1028.37]
+        },
+        {
+            "id": "job-o9-solutions",
+            "zone": "career",
+            "label": "o9 Solutions",
+            "action": "Read",
+            "at": [-2110.498, -120, 410.239],
+            "eye": [-2161.671, -108, 351.372],
+            "look": [-2126.347, -120, 424.017]
+        },
+        {
+            "id": "job-iiit-lucknow",
+            "zone": "career",
+            "label": "IIIT Lucknow",
+            "action": "Read",
+            "at": [-2337.126, 140, -245.642],
+            "eye": [-2376.27, 149, -303.675],
+            "look": [-2352.878, 140, -235.017]
+        },
+        {
+            "id": "project-eidos",
+            "zone": "lab",
+            "label": "Eidos",
+            "action": "Cut or join the line",
+            "at": [634.858, 100, 1843.761],
+            "eye": [613.356, 109, 1899.776],
+            "look": [650.729, 100, 1849.853]
+        },
+        {
+            "id": "project-mcp-ui",
+            "zone": "lab",
+            "label": "MCP UI studio",
+            "action": "Publish a version",
+            "at": [1102.232, 190, 1763.94],
+            "eye": [1086.781, 198, 1811.493],
+            "look": [1115.547, 190, 1768.266]
+        },
+        {
+            "id": "project-spatial",
+            "zone": "lab",
+            "label": "Spatial",
+            "action": "Overload a frame",
+            "at": [1400.071, 60, 1400.071],
+            "eye": [1404.604, 68, 1451.874],
+            "look": [1414.018, 60, 1398.851]
+        },
+        {
+            "id": "project-sidecar",
+            "zone": "lab",
+            "label": "Sidecar",
+            "action": "Load the picture again",
+            "at": [1823.303, 150, 1139.326],
+            "eye": [1812.908, 156, 1188.234],
+            "look": [1836.997, 150, 1142.237]
+        },
+        {
+            "id": "project-video-light-sync",
+            "zone": "lab",
+            "label": "Video Light Sync",
+            "action": "Change the picture",
+            "at": [1949.666, 40, 633.485],
+            "eye": [1964.284, 47, 681.3],
+            "look": [1963.054, 40, 629.392]
+        },
+        {
+            "id": "skills-languages",
+            "zone": "archive",
+            "label": "Languages",
+            "action": "Open the core",
+            "at": [300, 560, 1236],
+            "eye": [296.5, 562.5, 1253],
+            "look": [304.2, 559.5, 1236]
+        },
+        {
+            "id": "skills-frontend",
+            "zone": "archive",
+            "label": "Frontend",
+            "action": "Open the core",
+            "at": [315, 560, 1233],
+            "eye": [311.5, 562.5, 1250],
+            "look": [319.2, 559.5, 1233]
+        },
+        {
+            "id": "skills-performance",
+            "zone": "archive",
+            "label": "Performance",
+            "action": "Open the core",
+            "at": [330, 560, 1230],
+            "eye": [326.5, 562.5, 1247],
+            "look": [334.2, 559.5, 1230]
+        },
+        {
+            "id": "skills-backend-infra",
+            "zone": "archive",
+            "label": "Backend & Infra",
+            "action": "Open the core",
+            "at": [345, 560, 1233],
+            "eye": [341.5, 562.5, 1250],
+            "look": [349.2, 559.5, 1233]
+        },
+        {
+            "id": "skills-testing-tooling",
+            "zone": "archive",
+            "label": "Testing & Tooling",
+            "action": "Open the core",
+            "at": [360, 560, 1236],
+            "eye": [356.5, 562.5, 1253],
+            "look": [364.2, 559.5, 1236]
+        },
+        {
+            "id": "contact",
+            "zone": "contact",
+            "label": "Contact",
+            "action": "Send a signal",
+            "at": [403.602, 420, 2871.777],
+            "eye": [375.132, 414, 2942.243],
+            "look": [423.073, 420, 2879.644]
+        }
+    ],
+    "zones": [
+        {
+            "id": "hub",
+            "label": "Arrival",
+            "at": [90, 215, 2130],
+            "look": [0, 150, 1700]
+        },
+        {
+            "id": "career",
+            "label": "Career",
+            "place": "job-amby-tech",
+            "back": 2.6,
+            "at": [-770.735, 161.6, 1995.072],
+            "look": [-570.125, 120, 1864.794]
+        },
+        {
+            "id": "lab",
+            "label": "Projects",
+            "place": "project-eidos",
+            "back": 2.8,
+            "at": [574.652, 125.2, 2000.603],
+            "look": [634.858, 100, 1843.761]
+        },
+        {
+            "id": "archive",
+            "label": "Toolkit",
+            "at": [300, 590, 1330],
+            "look": [335, 556, 1225]
+        },
+        {
+            "id": "contact",
+            "label": "Contact",
+            "place": "contact",
+            "back": 2.2,
+            "at": [340.968, 406.8, 3026.803],
+            "look": [403.602, 420, 2871.777]
+        }
+    ],
+    "worlds": [
+        {
+            "id": "giant",
+            "near": "job-cashfree-payments",
+            "at": [-1790.974, -250, 1643.142],
+            "radius": 330
+        },
+        {
+            "id": "desert",
+            "near": "job-moresand-technologies",
+            "at": [-1943.447, -70, 1581.718],
+            "radius": 260
+        },
+        {
+            "id": "ice",
+            "near": "job-tata-1mg",
+            "at": [-2367.226, -90, 678.254],
+            "radius": 190
+        },
+        {
+            "id": "moon",
+            "near": "job-iiit-lucknow",
+            "at": [-2337.126, -66, -245.642],
+            "radius": 200
+        }
+    ]
+}

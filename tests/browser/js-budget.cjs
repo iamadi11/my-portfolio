@@ -5,9 +5,18 @@
 // load in their own chunks as they near the viewport). Prefetches by next/link are not counted.
 const { chromium } = require('playwright');
 
-const { BASE } = require('./config.cjs');
+const { BASE, CHROME } = require('./config.cjs');
 
-const ROUTES = ['/', '/learn', '/learn/web-request', '/learn/client-server', '/learn/ip-and-ports', '/learn/relational-model', '/learn/consensus', '/learn/capstone'];
+const ROUTES = [
+    '/',
+    '/learn',
+    '/learn/web-request',
+    '/learn/client-server',
+    '/learn/ip-and-ports',
+    '/learn/relational-model',
+    '/learn/consensus',
+    '/learn/capstone',
+];
 const isCourse = (route) => route.startsWith('/learn');
 const FIRST_LOAD = (route) => (isCourse(route) ? 200_000 : 180_000);
 const ON_DEMAND = 600_000;
@@ -71,7 +80,7 @@ async function measure(browser, route) {
 }
 
 (async () => {
-    const browser = await chromium.launch();
+    const browser = await chromium.launch({ executablePath: CHROME });
     let failed = 0;
     for (const route of ROUTES) failed += await measure(browser, route);
     await browser.close();

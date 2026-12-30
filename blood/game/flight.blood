@@ -1,0 +1,307 @@
+/// The craft: where it is, how it answers the stick, what pulls on it and what it slides along.
+namespace game.flight
+
+const RS: f32 = game.layout.RS
+/// Metres per second, in the open and close to a site.
+const CRUISE: f32 = 55.0
+const BOOST: f32 = 190.0
+const CRUISE_NEAR: f32 = 26.0
+const BOOST_NEAR: f32 = 70.0
+/// How far from a site the slower speeds hold, and where they have worn off.
+const NEAR: f32 = 140.0
+const FAR: f32 = 380.0
+/// Response to the stick, per second: 95% of the way in three quarters of a second.
+const GRIP: f32 = 4.0
+/// The most the horizon leans.
+const LEAN: f32 = 0.22
+/// Where the hole starts to pull, and where it lets nothing go. In Schwarzschild radii.
+const REACH: f32 = 9.0
+pub const HORIZON: f32 = 1.35
+/// The edge of the map, metres from the hole.
+const EDGE: f32 = 3600.0
+/// Room kept around boxes and above ground.
+const HULL: f32 = 1.2
+const SKIN: f32 = 3.0
+/// The longest move made before looking for something solid. Shorter than half the thinnest wall.
+const STRIDE: f32 = 1.0
+
+@derive(Copy, Eq, Show)
+pub struct V3 { pub x: f32, pub y: f32, pub z: f32 }
+
+pub const ZERO: V3 = V3 { x: 0.0, y: 0.0, z: 0.0 }
+pub const UP: V3 = V3 { x: 0.0, y: 1.0, z: 0.0 }
+
+pub fn v3(x: f32, y: f32, z: f32) -> V3 { V3 { x, y, z } }
+pub fn V3.add(a: V3, b: V3) -> V3 { v3(a.x + b.x, a.y + b.y, a.z + b.z) }
+pub fn V3.sub(a: V3, b: V3) -> V3 { v3(a.x - b.x, a.y - b.y, a.z - b.z) }
+pub fn V3.mul(a: V3, k: f32) -> V3 { v3(a.x * k, a.y * k, a.z * k) }
+pub fn V3.dot(a: V3, b: V3) -> f32 { a.x * b.x + a.y * b.y + a.z * b.z }
+pub fn V3.len(a: V3) -> f32 { std.f32.sqrt(a.dot(a)) }
+pub fn V3.lerp(a: V3, b: V3, k: f32) -> V3 { a.add(b.sub(a).mul(k)) }
+/// The direction of `a`, or `other` when it has none.
+pub fn V3.unit(a: V3, other: V3) -> V3 {
+    let n = a.len()
+    if n > 0.0001 { a.mul(1.0 / n) } else { other }
+}
+
+/// Reads three numbers of a layout table.
+pub fn at(table: [f32], k: u64) -> V3 { v3(table[k], table[k + 1], table[k + 2]) }
+
+/// An eye and where it points. Yaw 0 looks along -z and grows to the right; pitch grows upwards.
+@derive(Copy, Show)
+pub struct Pose { pub at: V3, pub yaw: f32, pub pitch: f32 }
+
+pub fn forward(yaw: f32, pitch: f32) -> V3 {
+    let (sy, cy) = std.f32.sin_cos(yaw)
+    let (sp, cp) = std.f32.sin_cos(pitch)
+    v3(sy * cp, sp, -cy * cp)
+}
+
+pub fn facing(from: V3, to: V3) -> Pose {
+    let d = to.sub(from)
+    Pose { at: from, yaw: std.f32.atan2(d.x, -d.z), pitch: std.f32.atan2(d.y, std.f32.hypot(d.x, d.z)) }
+}
+
+/// The short way round from one angle to another.
+pub fn arc(from: f32, to: f32) -> f32 {
+    let d = to - from
+    d - std.f32.floor((d + std.f32.PI) / std.f32.TAU) * std.f32.TAU
+}
+
+@derive(Copy)
+pub struct Craft {
+    pub at: V3 = ZERO
+    pub vel: V3 = ZERO
+    pub yaw: f32 = 0.0
+    pub pitch: f32 = 0.0
+    /// Roll, positive to the right.
+    pub bank: f32 = 0.0
+    pub thrusting: bool = false
+}
+
+pub fn Craft.pose(c: Craft) -> Pose { Pose { at: c.at, yaw: c.yaw, pitch: c.pitch } }
+
+/// Puts the craft in a pose at rest.
+pub fn Craft.set(mut c: Craft, to: Pose) {
+    c.at = to.at
+    c.yaw = to.yaw
+    c.pitch = to.pitch
+    c.vel = ZERO
+}
+
+@derive(Copy)
+pub struct Stick {
+    pub right: f32 = 0.0
+    pub ahead: f32 = 0.0
+    pub rise: f32 = 0.0
+    pub run: bool = false
+    pub look_x: f32 = 0.0
+    pub look_y: f32 = 0.0
+    /// The visitor is reading: nothing pulls.
+    pub still: bool = false
+}
+
+pub fn Stick.push(s: Stick) -> f32 { v3(s.right, s.rise, s.ahead).len() }
+
+/// Speed towards the hole that the craft settles at with its engine off. Beats cruise inside 3 radii and boost inside 2.
+pub fn pull(r: f32) -> f32 {
+    let k = std.f32.max(0.0, REACH * RS / std.f32.max(r, RS) - 1.0)
+    15.4 * k * k
+}
+
+/// Pushes `p` out of anything solid. Returns the direction it was pushed, or nothing.
+pub fn clear(mut p: V3) -> V3 {
+    let start = p
+    // Twice more for corners, where one push can lead into the next wall.
+    for _ in 0..3u64 {
+        let before = p
+        for i in 0..game.chart.PLACES {
+            let s = game.chart.solid(i)
+            if s > 0.0 { p = outside(p, game.chart.site(i), s) }
+        }
+        for i in 0..game.layout.WORLDS.len() / 4 {
+            p = outside(p, at(game.layout.WORLDS, i * 4), game.layout.WORLDS[i * 4 + 3] + SKIN)
+        }
+        for i in 0..game.layout.BOXES.len() / 6 {
+            let mid = at(game.layout.BOXES, i * 6)
+            let half = at(game.layout.BOXES, i * 6 + 3).add(v3(HULL, HULL, HULL))
+            let d = p.sub(mid)
+            let x = half.x - std.f32.abs(d.x)
+            let y = half.y - std.f32.abs(d.y)
+            let z = half.z - std.f32.abs(d.z)
+            if x <= 0.0 || y <= 0.0 || z <= 0.0 { continue }
+            if y <= x && y <= z {
+                p.y = mid.y + std.f32.copysign(half.y, d.y)
+            } else if x <= z {
+                p.x = mid.x + std.f32.copysign(half.x, d.x)
+            } else {
+                p.z = mid.z + std.f32.copysign(half.z, d.z)
+            }
+        }
+        if p == before { break }
+    }
+    p.sub(start).unit(ZERO)
+}
+
+priv fn outside(p: V3, mid: V3, r: f32) -> V3 {
+    let d = p.sub(mid)
+    let n = d.dot(d)
+    if n >= r * r { return p }
+    // A hair beyond, so rounding cannot leave it inside.
+    mid.add(d.unit(UP).mul(r * 1.00001))
+}
+
+/// Moves by `by`, sliding along whatever is in the way. Returns how hard it hit.
+pub fn slide(mut c: Craft, by: V3) -> f32 {
+    let n = std.f32.max(1.0, std.f32.ceil(by.len() / STRIDE))
+    let part = by.mul(1.0 / n)
+    let hit: f32 = 0.0
+    for _ in 0..n.to_u64() {
+        let to = c.at.add(part)
+        let away = clear(mut to)
+        c.at = to
+        let into = -c.vel.dot(away)
+        if into > 0.0 {
+            hit = std.f32.max(hit, into)
+            c.vel = c.vel.add(away.mul(into))
+        }
+    }
+    hit
+}
+
+/// One step of free flight. Returns how hard it hit something, metres per second.
+pub fn fly(mut c: Craft, s: Stick, dt: f32) -> f32 {
+    c.yaw += s.look_x
+    c.pitch = std.f32.clamp(c.pitch + s.look_y, -1.35, 1.35)
+    let slow = std.f32.smoothstep(NEAR, FAR, game.chart.nearest(c.at))
+    let top = if s.run { std.f32.lerp(BOOST_NEAR, BOOST, slow) } else { std.f32.lerp(CRUISE_NEAR, CRUISE, slow) }
+    let (sy, cy) = std.f32.sin_cos(c.yaw)
+    let ahead = forward(c.yaw, c.pitch)
+    let right = v3(cy, 0.0, sy)
+    let push = s.push()
+    c.thrusting = push > 0.1
+    let want = ahead.mul(s.ahead).add(right.mul(s.right)).add(UP.mul(s.rise)).mul(top / std.f32.max(1.0, push))
+    let r = c.at.len()
+    let inward = c.at.unit(UP).mul(-1.0)
+    if !s.still { want = want.add(inward.mul(pull(r) + std.f32.max(0.0, r - EDGE) * 0.5)) }
+    // The exact path of a speed that eases towards `want`, so frame length changes nothing.
+    let k = 1.0 - std.f32.exp(-GRIP * dt)
+    let by = want.mul(dt).add(c.vel.sub(want).mul(k / GRIP))
+    c.vel = c.vel.lerp(want, k)
+    slide(mut c, by)
+}
+
+/// Leans the horizon into a turn of `rate` radians per second.
+pub fn lean(mut c: Craft, rate: f32, strafe: f32, calm: bool, dt: f32) {
+    let to = if calm { 0.0 } else { std.f32.clamp(rate * 0.12 + strafe * 0.1, -LEAN, LEAN) }
+    c.bank = game.machines.toward(c.bank, to, 4.0, dt)
+}
+
+/// True when `p` is inside something solid, by more than rounding.
+pub fn is_inside(p: V3) -> bool {
+    let q = p
+    let _ = clear(mut q)
+    q.sub(p).len() > 0.05
+}
+
+/// A repeatable stream of numbers from 0 to 1.
+@derive(Copy)
+pub struct Dice { pub seed: u32 }
+
+@overflow(wrap)
+pub fn Dice.roll(mut d: Dice) -> f32 {
+    d.seed = d.seed * 1664525 + 1013904223
+    let x = d.seed
+    let x = (x ^ (x >> 16)) * 73244475
+    let x = x ^ (x >> 15)
+    (x >> 8).to_f32() / 16777216.0
+}
+
+pub fn Dice.between(mut d: Dice, lo: f32, hi: f32) -> f32 { lo + (hi - lo) * d.roll() }
+
+/// A direction, evenly spread over the sphere.
+pub fn Dice.direction(mut d: Dice) -> V3 {
+    let y = d.between(-1.0, 1.0)
+    let (s, c) = std.f32.sin_cos(d.roll() * std.f32.TAU)
+    let r = std.f32.sqrt(1.0 - y * y)
+    v3(c * r, y, s * r)
+}
+
+test "nothing solid is passed at any frame length" {
+    let d = Dice { seed: 7 }
+    let rates: [f32; 5] = [4.0, 10.0, 24.0, 60.0, 120.0]
+    for f in 0..5u64 {
+        for w in 0..game.layout.WORLDS.len() / 4 {
+            let mid = at(game.layout.WORLDS, w * 4)
+            let r = game.layout.WORLDS[w * 4 + 3]
+            let from = mid.add(d.direction().mul(r + 60.0))
+            // Off centre, so it slides round instead of stopping dead.
+            let aim = facing(from, mid.add(d.direction().mul(r * 0.3)))
+            let c = Craft { at: from, yaw: aim.yaw, pitch: aim.pitch }
+            for _ in 0..(3.0 * rates[f]).to_u64() {
+                let _ = fly(mut c, Stick { ahead: 1.0, run: true }, 1.0 / rates[f])
+                assert c.at.sub(mid).len() > r + SKIN - 0.05
+            }
+        }
+        for i in 0..game.chart.PLACES {
+            let r = game.chart.solid(i)
+            let mid = game.chart.site(i)
+            let from = game.chart.eye(i)
+            let aim = facing(from, mid)
+            let c = Craft { at: from, yaw: aim.yaw, pitch: aim.pitch }
+            for _ in 0..(3.0 * rates[f]).to_u64() {
+                let _ = fly(mut c, Stick { ahead: 1.0, run: true }, 1.0 / rates[f])
+                assert c.at.sub(mid).len() > r - 0.05
+            }
+        }
+    }
+}
+
+test "the deck can only be left through its open side" {
+    let d = Dice { seed: 3 }
+    let rates: [f32; 4] = [4.0, 10.0, 30.0, 120.0]
+    for run in 0..160u64 {
+        let hz = rates[run % 4]
+        let c = Craft { at: game.chart.eye(game.layout.PROFILE), yaw: d.roll() * 6.28, pitch: d.between(-1.3, 1.3) }
+        for _ in 0..(2.0 * hz).to_u64() {
+            let _ = fly(mut c, Stick { ahead: 1.0, right: d.between(-1.0, 1.0), run: true }, 1.0 / hz)
+            if c.at.z > 1763.0 { break }
+            assert std.f32.abs(c.at.x) < 15.0 && c.at.y > 167.0 && c.at.y < 174.8 && c.at.z > 1739.0
+        }
+    }
+}
+
+test "speed arrives and leaves within a second, whatever the frame rate" {
+    for hz in [4.0f32, 30.0, 120.0] {
+        let c = Craft { at: v3(0.0, 1500.0, 1500.0) }
+        for _ in 0..(0.75 * hz).to_u64() { let _ = fly(mut c, Stick { ahead: 1.0 }, 1.0 / hz) }
+        assert std.f32.abs(c.vel.len() - CRUISE) < 4.0
+        for _ in 0..hz.to_u64() { let _ = fly(mut c, Stick {}, 1.0 / hz) }
+        assert c.vel.len() < 2.0
+    }
+}
+
+test "flight slows near a site" {
+    let c = Craft { at: game.chart.eye(game.layout.CONTACT), yaw: 2.6 }
+    for _ in 0..60u64 { let _ = fly(mut c, Stick { rise: 1.0, run: true }, 0.016) }
+    assert c.vel.len() < BOOST_NEAR + 1.0
+}
+
+test "boost escapes from 2.5 radii and nothing escapes from 1.3" {
+    let c = Craft { at: v3(0.0, 0.0, 2.5 * RS), yaw: std.f32.PI }
+    for _ in 0..600u64 { let _ = fly(mut c, Stick { ahead: 1.0, run: true }, 0.016) }
+    assert c.at.len() > REACH * RS
+    let c = Craft { at: v3(0.0, 0.0, 1.3 * RS), yaw: std.f32.PI }
+    for _ in 0..30u64 { let _ = fly(mut c, Stick { ahead: 1.0, run: true }, 0.016) }
+    assert c.at.len() < 1.3 * RS
+}
+
+test "the edge of the map turns the craft back" {
+    let c = Craft { at: v3(0.0, 100.0, EDGE - 100.0), yaw: std.f32.PI }
+    for _ in 0..2000u64 {
+        let _ = fly(mut c, Stick { ahead: 1.0, run: true }, 0.016)
+        assert c.at.len() < EDGE + 420.0
+    }
+    for _ in 0..600u64 { let _ = fly(mut c, Stick {}, 0.016) }
+    assert c.at.len() < EDGE + 20.0
+}

@@ -7,7 +7,7 @@ import { SITE } from '@/content/site';
 
 export const metadata: Metadata = {
     title: {
-        absolute: `Sheet not found · ${SITE.profile.name}`,
+        absolute: `Page not found · ${SITE.profile.name}`,
     },
     description: 'This URL is not part of the portfolio. Use the links below to go home or get in touch.',
     robots: { index: false, follow: true },
@@ -75,7 +75,7 @@ export default function NotFound(): React.JSX.Element {
         >
             <article className="w-full max-w-lg rounded-[16px] border-[1.2px] border-ink">
                 <header className="flex items-center justify-between gap-4 border-b-[1.2px] border-ink px-6 py-4">
-                    <h1 className="text-lg font-bold uppercase tracking-[0.14em]">Sheet not found</h1>
+                    <h1 className="text-lg font-bold uppercase tracking-[0.14em]">Page not found</h1>
                     <span className="border-[1.2px] border-ink px-2 py-0.5 text-sm font-bold tabular-nums tracking-[0.08em]">
                         404
                     </span>
@@ -85,7 +85,7 @@ export default function NotFound(): React.JSX.Element {
                 </div>
                 <div className="p-6">
                     <p className="text-[15px] leading-relaxed text-ink-2">
-                        This URL is not a sheet in the set. Go back to the drawing set or get in touch.
+                        There is no page at this address. Go to the portfolio or get in touch.
                     </p>
                     <div className="mt-6 flex flex-col gap-3 sm:flex-row">
                         <Link href="/" className={linkClass}>

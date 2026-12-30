@@ -15,3 +15,7 @@ junit.xml
 docs
 .claude/skills/dimensional-drawing*/
 .claude/skills/anatomy/
+# Built by blood/build.mjs and compared by hash
+public/b
+blood/stamp.json
+blood/target

@@ -10,6 +10,8 @@ const compat = new FlatCompat({ baseDirectory: __dirname });
 const eslintConfig = [
     /** Vendored skills (third-party, MIT) are kept byte-identical to upstream. */
     { ignores: ['.claude/**'] },
+    /** Generated: the built pages, Blood's build folder and test output. */
+    { ignores: ['public/b/**', 'blood/target/**', 'test-results/**', '.next/**', 'next-env.d.ts'] },
     ...compat.extends(
         'next/core-web-vitals',
         'next/typescript',

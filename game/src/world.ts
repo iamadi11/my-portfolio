@@ -1,0 +1,461 @@
+/** Runs the flight: input in, simulation step, frame out, and the page's own articles as panels. */
+import { createScene } from './scene';
+import { DRAWERS, EVENT, F, loadSim, MARKS, places, type Input } from './sim';
+import { createSound } from './sound';
+import type { Tier } from './textures';
+
+/** Published address of every asset, written by blood/build.mjs. */
+declare const ASSETS: Record<string, string>;
+
+const $ = <T extends HTMLElement>(s: string) => document.querySelector<T>(s)!;
+/** Right, ahead, up. */
+const KEYS: Record<string, [number, number, number]> = {
+    KeyW: [0, 1, 0],
+    ArrowUp: [0, 1, 0],
+    KeyS: [0, -1, 0],
+    ArrowDown: [0, -1, 0],
+    KeyA: [-1, 0, 0],
+    KeyD: [1, 0, 0],
+    KeyR: [0, 0, 1],
+    KeyF: [0, 0, -1],
+};
+const metres = (d: number) => (d < 1000 ? `${Math.round(d / 10) * 10} m` : `${(d / 1000).toFixed(1)} km`);
+const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+/** What the object in front of you is doing, in words. */
+function reading(id: string, f: Float32Array): string {
+    switch (id) {
+        case 'project-eidos':
+            return `${f[F.cut] ? 'Line cut' : 'Line joined'}. ${count(f[F.waiting], 'write')} waiting, ${f[F.applied]} applied, ${count(f[F.ignored], 'repeat')} ignored.`;
+        case 'project-mcp-ui':
+            return `${count(f[F.versions], 'version')} published. The live marker points at version ${f[F.versions]}; version 1 stays as it was.`;
+        case 'project-spatial':
+            return f[F.overloaded]
+                ? 'One frame is over budget. The lamp warns when the reader passes it.'
+                : 'Every frame is within budget.';
+        case 'project-sidecar':
+            return [
+                'Nothing has arrived yet.',
+                'The preview is showing.',
+                'The full picture is showing. A late preview cannot replace it.',
+            ][f[F.picture]];
+        case 'project-video-light-sync':
+            // Not the running numbers: a screen reader would read every one.
+            return Math.abs(((f[F.screenHue] - f[F.lampHue] + 540) % 360) - 180) > 4
+                ? 'The picture changed. The lamp is catching up.'
+                : 'The lamp matches the picture.';
+        case 'job-cashfree-payments':
+            return `Rule set ${f[F.rule] + 1} of 3 holds the gate.`;
+        default:
+            return '';
+    }
+}
+
+export async function start(
+    tier: Tier,
+    prefs: { calm: boolean; touch: boolean },
+    progress: (done: number) => void
+) {
+    const canvas = $<HTMLCanvasElement>('#world');
+    const [hud, prompt, hint, fade, menu, main] = ['#hud', '#prompt', '#hint', '#fade', '#menu', '#main'].map(
+        (s) => $(s)
+    );
+    const root = document.documentElement;
+    const sound = createSound();
+    const url = (name: string) => {
+        if (!ASSETS[name]) throw new Error(`No published asset "${name}"`);
+        return ASSETS[name];
+    };
+    const sim = await loadSim(await (await fetch(url('game.wasm'))).arrayBuffer());
+    progress(0.05);
+    const scene = await createScene(canvas, sim, tier, url, (d) => progress(0.05 + d * 0.9));
+    scene.refine()?.catch((e: unknown) => console.warn('Staying with light detail:', e));
+
+    const input: Input = {
+        right: 0,
+        ahead: 0,
+        rise: 0,
+        run: false,
+        lookX: 0,
+        lookY: 0,
+        use: false,
+        close: false,
+        go: -1,
+        point: null,
+        playing: false,
+        aspect: 1,
+        calm: prefs.calm,
+        frameMs: 16,
+        fov: 0.9,
+        skip: false,
+        known: +(localStorage.getItem('found') ?? 0),
+        still: false,
+    };
+    const held = new Set<string>();
+    const stick = { x: 0, y: 0 };
+    let playing = false;
+    let heroSeen = true;
+    let active = -1;
+    let near = -1;
+    let quality = 1;
+    let moved = false;
+    let opening = false;
+    let found = -1;
+
+    // ── Signals ─────────────────────────────────────────────────────────────
+    const marks = places.map((p) => {
+        const el = document.createElement('div');
+        el.className = 'mark';
+        const far = document.createElement('small');
+        const name = document.createElement('span');
+        name.append(p.label, far);
+        el.append(document.createElement('i'), name);
+        $('#marks').append(el);
+        return { el, far };
+    });
+    function signals(f: Float32Array) {
+        const [w, h] = [innerWidth / 2, innerHeight / 2];
+        // Names stay readable: only the few nearest the middle, or the one pointed at.
+        const named = places
+            .map((_, i) => [Math.hypot(f[MARKS + i * 4] * (w / h), f[MARKS + i * 4 + 1]), i])
+            .filter(([d, i]) => f[MARKS + i * 4 + 3] > 0 && d < 0.55)
+            .sort(([a], [b]) => a - b)
+            .slice(0, 1)
+            .map(([, i]) => i);
+        marks.forEach(({ el, far }, i) => {
+            const [x, y, d, state] = f.subarray(MARKS + i * 4, MARKS + i * 4 + 4);
+            // Right beside a site its own shape says enough.
+            const seen = state > 0 && d > 60;
+            el.hidden = !seen;
+            if (!seen) return;
+            el.style.transform = `translate(${(w + x * w).toFixed(1)}px, ${(h - y * h).toFixed(1)}px) translateY(-50%)`;
+            const target = state >= 4;
+            const hover = f[F.hover] === i;
+            el.classList.toggle('is-found', (state & 3) === 2);
+            el.classList.toggle('is-target', target || hover);
+            el.classList.toggle('is-named', target || hover || named.includes(i));
+            const text = metres(d);
+            if (far.textContent !== text) far.textContent = text;
+        });
+    }
+    function discovered(f: Float32Array) {
+        if (f[F.found] === found) return;
+        found = f[F.found];
+        localStorage.setItem('found', String(found));
+        const n = f[F.foundN];
+        $('#found').textContent =
+            n === places.length ? `All ${n} signals found` : `${n} of ${places.length} signals found`;
+    }
+
+    // ── Panels ──────────────────────────────────────────────────────────────
+    const open = () => $('.place.is-open') as HTMLElement | null;
+    function show(i: number) {
+        active = i;
+        open()?.classList.remove('is-open');
+        root.classList.toggle('has-panel', i >= 0);
+        if (i < 0) {
+            (document.activeElement as HTMLElement | null)?.blur();
+            if (!prompt.hidden) prompt.focus({ preventScroll: true });
+            return;
+        }
+        const article = document.getElementById(places[i].id)!;
+        article.classList.add('is-open');
+        main.scrollTop = 0;
+        const title = article.querySelector<HTMLElement>('h2, h3')!;
+        title.tabIndex = -1;
+        title.focus({ preventScroll: true });
+    }
+    let said = '';
+    function describe(f: Float32Array) {
+        const text = active >= 0 ? reading(places[active].id, f) : '';
+        const status = open()?.querySelector<HTMLElement>('.machine [role=status]');
+        if (status && (text !== said || status.textContent !== text)) status.textContent = said = text;
+    }
+    function hintAt(text: string) {
+        if (hint.textContent !== text) hint.textContent = text;
+    }
+
+    // ── Loop ────────────────────────────────────────────────────────────────
+    let last = 0;
+    let raf = 0;
+    function tick(now: number) {
+        raf = requestAnimationFrame(tick);
+        const ms = Math.min(250, now - last);
+        last = now;
+        // Behind the page the picture only runs while the opening screen is in view.
+        if (!playing && !heroSeen) return;
+        input.right = stick.x;
+        input.ahead = stick.y;
+        input.rise = 0;
+        let spin = 0;
+        for (const k of held) {
+            if (KEYS[k]) {
+                input.right += KEYS[k][0];
+                input.ahead += KEYS[k][1];
+                input.rise += KEYS[k][2];
+            } else if (k === 'ArrowLeft') spin -= 1;
+            else if (k === 'ArrowRight') spin += 1;
+        }
+        input.lookX += (spin * 1.5 * ms) / 1000;
+        input.run = held.has('ShiftLeft') || held.has('ShiftRight');
+        input.playing = playing;
+        input.aspect = innerWidth / innerHeight;
+        input.frameMs = ms;
+        input.fov = scene.fov(input.aspect);
+        input.still = (menu as HTMLDialogElement).open;
+        const f = sim.step(ms / 1000, input);
+        input.lookX = input.lookY = 0;
+        input.use = input.close = false;
+        input.go = input.known = -1;
+        input.skip = false;
+        if (input.point) input.point.click = false;
+
+        quality = f[F.quality];
+        scene.resize(innerWidth, innerHeight, quality);
+        scene.draw(f, ms / 1000);
+        if (!playing) return;
+
+        const events = f[F.events];
+        if (events & EVENT.use) sound.click();
+        if (events & EVENT.found) sound.found();
+        if (events & EVENT.trip) sound.rush();
+        sound.engine(f[F.speed], f[F.rush], f[F.heat]);
+        const now_ = f[F.intro] < 1;
+        if (now_ !== opening) root.classList.toggle('is-opening', (opening = now_));
+        signals(f);
+        discovered(f);
+        canvas.style.cursor = f[F.hover] >= 0 ? 'pointer' : '';
+        fade.style.opacity = String(f[F.fade]);
+        if (f[F.active] !== active) show(f[F.active]);
+        const close = active < 0 ? f[F.near] : -1;
+        if (close !== near) {
+            near = close;
+            prompt.hidden = near < 0;
+            if (near >= 0) {
+                const p = places[near];
+                prompt.textContent = `Open ${p.label}`;
+            }
+        }
+        if (!opening && Math.abs(input.right) + Math.abs(input.ahead) > 0) moved = true;
+        hintAt(
+            f[F.heat] > 0.35
+                ? 'The hole is pulling you in. Turn away and hold Shift to leave.'
+                : opening || active >= 0 || moved || near >= 0
+                  ? ''
+                  : prefs.touch
+                    ? 'Each ring is a signal. Tap one to fly there, or drag to look around.'
+                    : 'Each ring is a signal. Click one to fly there, or use W A S D and drag to look.'
+        );
+        describe(f);
+    }
+    new IntersectionObserver(([e]) => (heroSeen = e.isIntersecting)).observe($('#top'));
+    document.addEventListener('visibilitychange', () => {
+        held.clear();
+        sound.sleep(document.hidden);
+    });
+    canvas.addEventListener('webglcontextlost', () => {
+        cancelAnimationFrame(raf);
+        root.classList.remove('is-live');
+        if (playing) leave();
+    });
+
+    // ── Input ───────────────────────────────────────────────────────────────
+    const typing = (e: Event) => (e.target as Element).closest?.('dialog, input, select, textarea');
+    addEventListener('keydown', (e) => {
+        if (!playing || typing(e) || e.ctrlKey || e.metaKey || e.altKey) return;
+        if (opening) input.skip = true;
+        if (e.code === 'Escape') {
+            if (opening) return;
+            if (active >= 0) input.close = true;
+            else (menu as HTMLDialogElement).showModal();
+            e.preventDefault();
+            return;
+        }
+        const onControl = (e.target as Element).closest('a, button');
+        if (!e.repeat && (e.code === 'KeyE' || (e.code === 'Enter' && !onControl))) input.use = true;
+        // An open panel scrolls with the arrow keys instead.
+        if (active < 0 && (KEYS[e.code] || e.code.startsWith('Arrow') || e.code.startsWith('Shift'))) {
+            held.add(e.code);
+            if (e.code.startsWith('Arrow')) e.preventDefault();
+        }
+    });
+    addEventListener('keyup', (e) => held.delete(e.code));
+    addEventListener('blur', () => held.clear());
+
+    let drag: { id: number; x: number; y: number; far: number } | null = null;
+    const at = (e: PointerEvent, click: boolean) => ({
+        x: (e.clientX / innerWidth) * 2 - 1,
+        y: 1 - (e.clientY / innerHeight) * 2,
+        click,
+    });
+    canvas.addEventListener('pointerdown', (e) => {
+        if (drag) return;
+        drag = { id: e.pointerId, x: e.clientX, y: e.clientY, far: 0 };
+        canvas.setPointerCapture(e.pointerId);
+    });
+    canvas.addEventListener('pointermove', (e) => {
+        if (drag?.id === e.pointerId) {
+            const [dx, dy] = [e.clientX - drag.x, e.clientY - drag.y];
+            drag.far += Math.abs(dx) + Math.abs(dy);
+            [drag.x, drag.y] = [e.clientX, e.clientY];
+            const rate = 1.7 / innerHeight;
+            input.lookX -= dx * rate;
+            input.lookY += dy * rate;
+        } else if (e.pointerType === 'mouse') input.point = at(e, false);
+    });
+    const drop = (e: PointerEvent) => {
+        if (drag?.id !== e.pointerId) return;
+        const tap = e.type === 'pointerup' && drag.far < 8;
+        drag = null;
+        if (!tap || !playing) return;
+        if (active >= 0) {
+            input.close = true;
+            return;
+        }
+        if (opening) input.skip = true;
+        else input.point = at(e, true);
+        moved = true;
+    };
+    canvas.addEventListener('pointerup', drop);
+    canvas.addEventListener('pointercancel', drop);
+
+    const pad = $('#stick');
+    const knob = pad.firstElementChild as HTMLElement;
+    let thumb = -1;
+    const lean = (e: PointerEvent) => {
+        if (e.pointerId !== thumb) return;
+        const b = pad.getBoundingClientRect();
+        const r = b.width / 2;
+        let [x, y] = [(e.clientX - b.left - r) / r, (e.clientY - b.top - r) / r];
+        const d = Math.hypot(x, y);
+        if (d > 1) [x, y] = [x / d, y / d];
+        [stick.x, stick.y] = [x, -y];
+        knob.style.translate = `${x * r * 0.6}px ${y * r * 0.6}px`;
+    };
+    pad.addEventListener('pointerdown', (e) => {
+        thumb = e.pointerId;
+        pad.setPointerCapture(thumb);
+        lean(e);
+    });
+    pad.addEventListener('pointermove', lean);
+    for (const type of ['pointerup', 'pointercancel'] as const)
+        pad.addEventListener(type, () => {
+            thumb = -1;
+            stick.x = stick.y = 0;
+            knob.style.translate = '';
+        });
+
+    // ── Menu ────────────────────────────────────────────────────────────────
+    const list = $('#places');
+    places.forEach((p, i) => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.textContent = p.label;
+        button.dataset.place = String(i);
+        const item = document.createElement('li');
+        item.append(button);
+        list.append(item);
+    });
+    const field = <T extends HTMLInputElement | HTMLSelectElement>(name: string) =>
+        menu.querySelector<T>(`[name=${name}]`)!;
+    const [soundBox, volume, calmBox] = ['sound', 'volume', 'calm'].map((n) => field<HTMLInputElement>(n));
+    const tierBox = field<HTMLSelectElement>('tier');
+    volume.value = localStorage.getItem('volume') ?? '60';
+    calmBox.checked = prefs.calm;
+    tierBox.value = localStorage.getItem('tier') ?? 'auto';
+    menu.addEventListener('change', (e) => {
+        if (e.target === tierBox) {
+            localStorage.setItem('tier', tierBox.value);
+            location.reload();
+        }
+        input.calm = calmBox.checked;
+    });
+    const hear = () => {
+        sound.set(soundBox.checked, +volume.value / 100);
+        localStorage.setItem('volume', volume.value);
+    };
+    soundBox.addEventListener('input', hear);
+    volume.addEventListener('input', hear);
+
+    document.addEventListener('click', (e) => {
+        if (!playing) return;
+        const b = (e.target as Element).closest<HTMLElement>('button');
+        if (b?.dataset.zone) {
+            input.close = active >= 0;
+            input.go = 100 + +b.dataset.zone;
+            moved = true;
+        }
+        if (b?.dataset.place) {
+            (menu as HTMLDialogElement).close();
+            input.go = +b.dataset.place;
+        }
+        switch (b?.dataset.do) {
+            case 'use':
+                input.use = true;
+                break;
+            case 'close':
+                input.close = true;
+                break;
+            case 'menu':
+                held.clear();
+                (menu as HTMLDialogElement).showModal();
+                break;
+            case 'resume':
+                (menu as HTMLDialogElement).close();
+                break;
+            case 'leave':
+                history.back();
+        }
+    });
+    addEventListener('popstate', () => playing && leave());
+
+    function enter() {
+        if (playing) return;
+        playing = true;
+        moved = false;
+        history.pushState({ flying: true }, '');
+        root.classList.add('in-world');
+        hud.hidden = false;
+        scrollTo(0, 0);
+        (document.activeElement as HTMLElement | null)?.blur();
+    }
+    function leave() {
+        playing = false;
+        const from = open();
+        input.close = true;
+        active = near = -1;
+        from?.classList.remove('is-open');
+        root.classList.remove('in-world', 'has-panel');
+        hud.hidden = prompt.hidden = true;
+        root.classList.remove('is-opening');
+        fade.style.opacity = '0';
+        sound.set(false);
+        soundBox.checked = false;
+        // Reading on: land on the article that was open.
+        if (from) from.scrollIntoView();
+        else $('#enter').focus({ preventScroll: true });
+    }
+
+    await new Promise<void>((ready) =>
+        requestAnimationFrame((now) => {
+            last = now;
+            tick(now);
+            root.classList.add('is-live');
+            ready();
+        })
+    );
+    progress(1);
+    // Read by the browser tests and the profiling script.
+    Object.assign(window, {
+        universe: {
+            info: () => ({ calls: scene.info.render.calls, triangles: scene.info.render.triangles }),
+            tier,
+            F,
+            DRAWERS,
+            quality: () => quality,
+            /** Travel, as the menu does: a place's index, or 100 + a zone's. */
+            go: (n: number) => (input.go = n),
+        },
+    });
+    return { enter, leave };
+}

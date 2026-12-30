@@ -3,7 +3,7 @@
 const path = require('path');
 const { chromium } = require('playwright');
 
-const { AXE, BASE, OUT, SIZES } = require('./config.cjs');
+const { AXE, BASE, CHROME, OUT, SIZES } = require('./config.cjs');
 
 const results = [];
 const log = (name, ok, detail = '') => {
@@ -408,7 +408,7 @@ async function section5(browser) {
 }
 
 (async () => {
-    const browser = await chromium.launch();
+    const browser = await chromium.launch({ executablePath: CHROME });
     await section1(browser);
     await section2(browser);
     await section3(browser);

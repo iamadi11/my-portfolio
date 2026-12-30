@@ -1,0 +1,692 @@
+/// ADITYA.EXE: the simulation. JavaScript sends input once per frame and draws the numbers that come back.
+namespace game
+
+const NOWHERE: f32 = -1.0
+/// Seconds to go dark before a cut: the usual one, and the one that ends a fall.
+const CUT: f32 = 0.3
+const FALL: f32 = 1.2
+/// The fastest the craft may still be going when the visitor takes over from the autopilot.
+const HANDOVER: f32 = 300.0
+
+/// One frame of player input, in the order `step` in game/src/sim.ts writes it.
+@derive(Copy)
+struct Input {
+    /// Thrust: right, forward and up, with run, look and still.
+    stick: game.flight.Stick = game.flight.Stick {}
+    use_now: bool = false
+    close: bool = false
+    /// Place index, 100 + zone index, or -1.
+    go: f32 = NOWHERE
+    /// 0 no pointer, 1 over the page, 2 clicked. Then where on screen, -1 to 1.
+    point: f32 = 0.0
+    point_x: f32 = 0.0
+    point_y: f32 = 0.0
+    playing: bool = true
+    aspect: f32 = 1.6
+    calm: bool = false
+    /// Wall-clock milliseconds the last frame took.
+    frame_ms: f32 = 16.0
+    fov: f32 = 0.95
+    skip: bool = false
+    /// Places found on an earlier visit, as bits, or -1.
+    known: f32 = -1.0
+}
+const INPUT_N: u64 = 20
+
+/// Who moves the craft.
+@derive(Copy, Eq, Show)
+enum Mode {
+    /// The shot behind the page.
+    Page
+    Opening
+    /// The visitor.
+    Free
+    /// The autopilot.
+    Trip
+    /// Holding still in front of an open place.
+    Reading
+    /// Going dark, then somewhere else.
+    Cut
+}
+
+struct World {
+    mode: Mode = .Page
+    /// Seconds in this mode.
+    since: f32 = 0.0
+    craft: game.flight.Craft = game.flight.Craft {}
+    trip: game.trip.Trip = game.trip.Trip {}
+    /// Where a cut or the opening leads from or to.
+    pose: game.flight.Pose = game.flight.Pose { at: game.flight.ZERO, yaw: 0.0, pitch: 0.0 }
+    cut_time: f32 = CUT
+    /// Where the visitor was when they went back to the page.
+    left: Option<game.flight.Pose> = .None
+    /// Place to open on arrival.
+    goal: f32 = NOWHERE
+    active: f32 = NOWHERE
+    near: f32 = NOWHERE
+    hover: f32 = NOWHERE
+    speed: f32 = 0.0
+    fade: f32 = 0.0
+    title: f32 = 1.0
+    intro: f32 = 0.0
+    fov: f32 = 0.95
+    /// How far the held camera sways, 0 to 1.
+    sway: f32 = 0.0
+    found: u32 = 0
+    /// Seconds until another bump may be heard.
+    bump_wait: f32 = 0.0
+    machines: game.machines.Machines = game.machines.Machines {}
+    drawers: [f32; 5] = [0.0, 0.0, 0.0, 0.0, 0.0]
+    /// Render scale chosen from measured frame time.
+    quality: f32 = 1.0
+    slow_ms: f32 = 16.0
+    quality_wait: f32 = 0.0
+    events: u32 = 0
+}
+
+const EV_THRUST: u32 = 1
+const EV_USE: u32 = 2
+const EV_OPEN: u32 = 4
+const EV_CLOSE: u32 = 8
+const EV_TRIP: u32 = 16
+const EV_WARN: u32 = 32
+const EV_FOUND: u32 = 64
+const EV_FELL: u32 = 128
+const EV_ALL: u32 = 256
+const EV_ARRIVED: u32 = 512
+const EV_BUMP: u32 = 1024
+
+priv fn enter(mut w: World, mode: Mode) {
+    w.mode = mode
+    w.since = 0.0
+}
+
+priv fn found_new(mut w: World) {
+    w.events = w.events | EV_FOUND | (if w.found == game.chart.ALL { EV_ALL } else { 0 })
+}
+
+priv fn open_place(mut w: World, i: u64) {
+    enter(mut w, .Reading)
+    w.active = i.to_f32()
+    w.goal = NOWHERE
+    w.sway = 0.0
+    w.events = w.events | EV_OPEN | EV_USE
+    if game.chart.find(mut w.found, i) { found_new(mut w) }
+    let _ = game.machines.act(mut w.machines, i)
+}
+
+priv fn cut_to(mut w: World, to: game.flight.Pose, time: f32) {
+    enter(mut w, .Cut)
+    w.pose = to
+    w.cut_time = time
+    w.craft.vel = game.flight.ZERO
+}
+
+/// Sets off for a pose, and for the place to open there. Reduced motion fades instead of flying.
+priv fn head_to(mut w: World, input: Input, to: game.flight.Pose, goal: f32) {
+    w.active = NOWHERE
+    w.goal = goal
+    w.events = w.events | EV_TRIP
+    if input.calm { return cut_to(mut w, to, CUT) }
+    w.trip = game.trip.plan(w.craft, to)
+    enter(mut w, .Trip)
+}
+
+priv fn head_to_place(mut w: World, input: Input, i: u64) {
+    let to = game.chart.stop(i, input.aspect, input.fov)
+    let off = std.f32.hypot(game.flight.arc(w.craft.yaw, to.yaw), to.pitch - w.craft.pitch)
+    if w.mode == .Free && to.at.sub(w.craft.at).len() < 2.0 && off < 0.1 { open_place(mut w, i) } else { head_to(mut w, input, to, i.to_f32()) }
+}
+
+/// Gives the craft back to the visitor, no faster than they could stop.
+priv fn hand_over(mut w: World) {
+    let v = w.craft.vel.len()
+    if v > HANDOVER { w.craft.vel = w.craft.vel.mul(HANDOVER / v) }
+    w.goal = NOWHERE
+    enter(mut w, .Free)
+}
+
+/// Starts and stops play, and answers everything the visitor asks for.
+priv fn command(mut w: World, input: Input) {
+    if !input.playing {
+        if w.mode == .Page { return }
+        // Come back to the same spot later, unless the opening had not finished.
+        w.left = if w.mode == .Opening || w.mode == .Cut { .None } else { .Some(w.craft.pose()) }
+        if w.active >= 0.0 { w.events = w.events | EV_CLOSE }
+        w.active = NOWHERE
+        w.goal = NOWHERE
+        w.fade = 1.0
+        return enter(mut w, .Page)
+    }
+    let asked = input.go >= 0.0
+    if w.mode == .Page {
+        w.pose = w.craft.pose()
+        enter(mut w, .Opening)
+        if input.calm { cut_to(mut w, game.trip.start(), CUT) }
+        if w.left is .Some(back) && !asked { return head_to(mut w, input, back, NOWHERE) }
+    }
+    // Nothing answers during a fall.
+    if w.mode == .Cut && w.cut_time > CUT { return }
+    let steering = input.stick.push() > 0.3
+    if w.mode == .Opening && steering || w.mode == .Trip && (steering || input.close) { hand_over(mut w) }
+    if input.close && w.active >= 0.0 {
+        w.active = NOWHERE
+        w.events = w.events | EV_CLOSE
+        enter(mut w, .Free)
+    }
+    let clicked = if input.point > 1.5 { game.chart.pick(camera(w, input), input.point_x, input.point_y) } else { NOWHERE }
+    if asked && input.go >= 100.0 {
+        head_to(mut w, input, game.chart.arrival(std.num.min(input.go.to_u64() - 100, game.chart.ZONES - 1)), NOWHERE)
+    } else if asked || clicked >= 0.0 {
+        let i = std.num.min((if asked { input.go } else { clicked }).to_u64(), game.chart.PLACES - 1)
+        if w.active != i.to_f32() { head_to_place(mut w, input, i) }
+    } else if w.mode == .Opening && (input.skip || input.use_now) {
+        head_to(mut w, input, game.trip.start(), NOWHERE)
+    } else if input.use_now && w.active >= 0.0 {
+        let i = w.active.to_u64()
+        if game.machines.act(mut w.machines, i) { w.events = w.events | EV_USE }
+    } else if input.use_now && !input.close && w.mode == .Free && w.near >= 0.0 {
+        let i = w.near.to_u64()
+        head_to_place(mut w, input, i)
+    }
+}
+
+/// Moves the craft for one step.
+priv fn travel(mut w: World, input: Input, dt: f32) {
+    w.since += dt
+    let before = w.craft.pose()
+    let was_thrusting = w.craft.thrusting
+    w.craft.thrusting = false
+    let since = w.since
+    match w.mode {
+        .Page => w.craft.set(game.trip.shot(if input.calm { 20.0 } else { w.machines.t }, input.aspect, input.fov))
+        .Opening => {
+            w.craft.set(game.trip.opening(w.pose, since / game.trip.OPENING))
+            if since >= game.trip.OPENING { enter(mut w, .Free) }
+        }
+        .Trip => {
+            w.craft.set(w.trip.at(since))
+            if since >= w.trip.time { arrive(mut w) }
+        }
+        .Reading => {
+            // A breath of movement, so the picture stays alive.
+            w.sway = game.machines.toward(w.sway, if input.calm || input.stick.still { 0.0 } else { 1.0 }, 0.6, dt)
+            let i = w.active.to_u64()
+            let to = game.chart.stop(i, input.aspect, input.fov)
+            let v = game.chart.view(to, 0.0, input.fov, input.aspect)
+            let room = to.at.sub(game.chart.site(i)).len() * w.sway
+            let to_at = to.at.add(v.right.mul(std.f32.sin(since * 0.31) * room * 0.012)).add(v.up.mul(std.f32.sin(since * 0.23) * room * 0.007))
+            let k = 1.0 - std.f32.exp(-4.0 * dt)
+            w.craft.set(game.flight.Pose {
+                at: w.craft.at.lerp(to_at, k),
+                yaw: w.craft.yaw + game.flight.arc(w.craft.yaw, to.yaw) * k,
+                pitch: w.craft.pitch + (to.pitch - w.craft.pitch) * k,
+            })
+        }
+        .Free => {
+            let hit = game.flight.fly(mut w.craft, input.stick, dt)
+            w.bump_wait -= dt
+            if hit > 4.0 && w.bump_wait <= 0.0 {
+                w.events = w.events | EV_BUMP
+                w.bump_wait = 0.5
+            }
+            if w.craft.thrusting && !was_thrusting { w.events = w.events | EV_THRUST }
+            if w.craft.at.len() < game.flight.HORIZON * game.layout.RS {
+                w.events = w.events | EV_FELL
+                cut_to(mut w, game.trip.start(), FALL)
+            }
+        }
+        .Cut => {
+            w.fade = std.f32.min(1.0, w.fade + dt / w.cut_time)
+            if since >= w.cut_time {
+                w.fade = 1.0
+                w.craft.set(w.pose)
+                before = w.pose
+                arrive(mut w)
+            }
+        }
+    }
+    if w.mode != .Cut && w.since > 0.0 { w.fade = std.f32.max(0.0, w.fade - dt / 0.35) }
+    if w.mode != .Free && w.mode != .Page { w.craft.vel = w.craft.at.sub(before.at).mul(1.0 / dt) }
+    w.speed = w.craft.at.sub(before.at).len() / dt
+    let right = game.flight.v3(std.f32.cos(w.craft.yaw), 0.0, std.f32.sin(w.craft.yaw))
+    let strafe = if w.mode == .Free { w.craft.vel.dot(right) / 55.0 } else { 0.0 }
+    let rate = if w.mode == .Page { 0.0 } else { game.flight.arc(before.yaw, w.craft.yaw) / dt }
+    game.flight.lean(mut w.craft, rate, strafe, input.calm, dt)
+}
+
+/// The end of a trip or a cut: open the place it was for, or leave the visitor free.
+priv fn arrive(mut w: World) {
+    // Waking up after a fall is not an arrival.
+    if w.mode == .Trip || w.cut_time <= CUT { w.events = w.events | EV_ARRIVED }
+    if w.goal >= 0.0 {
+        let i = w.goal.to_u64()
+        open_place(mut w, i)
+    } else {
+        enter(mut w, .Free)
+    }
+}
+
+/// What the camera shows now. Light cannot be traced from closer than this, and by then the screen is going dark.
+priv fn camera(w: World, input: Input) -> game.chart.View {
+    let p = w.craft.pose()
+    let least = 1.7 * game.layout.RS
+    if p.at.len() < least { p.at = p.at.unit(game.flight.UP).mul(least) }
+    game.chart.view(p, w.craft.bank, w.fov, input.aspect)
+}
+
+priv fn rush(w: World) -> f32 { if w.mode == .Trip { w.trip.rush(w.since) } else { 0.0 } }
+
+/// Lowers the render scale when frames run long and raises it again when there is room.
+priv fn govern(mut w: World, input: Input, dt: f32) {
+    // Arriving somewhere new costs a few slow frames that say nothing about the rest.
+    if w.mode == .Free || w.mode == .Reading {
+        if w.since < 1.0 { return }
+    }
+    // Neither does a hidden tab or a load hitch.
+    if input.frame_ms > 0.0 && input.frame_ms < 200.0 {
+        w.slow_ms += (input.frame_ms - w.slow_ms) * 0.05
+    }
+    w.quality_wait += dt
+    if w.quality_wait < 1.5 { return }
+    w.quality_wait = 0.0
+    if w.slow_ms > 24.0 {
+        w.quality = std.f32.max(0.55, w.quality - 0.15)
+    } else if w.slow_ms < 17.5 {
+        w.quality = std.f32.min(1.0, w.quality + 0.05)
+    }
+}
+
+priv fn advance(mut w: World, input: Input, dt: f32) {
+    w.events = 0
+    let was_warned = w.machines.warning > 0.5
+    game.machines.step(mut w.machines, dt)
+    if !was_warned && w.machines.warning > 0.5 { w.events = w.events | EV_WARN }
+    if input.known >= 0.0 { w.found = w.found | (input.known.to_u32() & game.chart.ALL) }
+
+    command(mut w, input)
+    travel(mut w, input, dt)
+
+    let opening = if input.calm { 1.0 } else { dt / 1.2 }
+    w.title = std.f32.clamp(w.title + (if input.playing { -opening } else { opening }), 0.0, 1.0)
+    w.intro = if w.mode == .Opening { w.since / game.trip.OPENING } else if w.mode == .Page { 0.0 } else { 1.0 }
+    w.fov = input.fov * (1.0 + 0.12 * rush(w))
+
+    let v = camera(w, input)
+    w.near = if w.mode == .Reading { w.active } else if w.mode == .Free { game.chart.reach(v) } else { NOWHERE }
+    let pointing = input.point > 0.5 && w.mode != .Page && w.mode != .Cut
+    w.hover = if pointing { game.chart.pick(v, input.point_x, input.point_y) } else { NOWHERE }
+    if w.mode == .Free && game.chart.look_around(mut w.found, v) { found_new(mut w) }
+
+    for i in 0..5u64 {
+        let place = (game.layout.SKILLS_LANGUAGES + i).to_f32()
+        let to: f32 = if w.active == place { 1.0 } else if w.near == place { 0.35 } else { 0.0 }
+        w.drawers[i] = game.machines.toward(w.drawers[i], to, 7.0, dt)
+    }
+    govern(mut w, input, dt)
+}
+
+/// Values sent to the page, in the order `NAMES` in game/src/sim.ts reads them.
+priv fn frame(w: World, v: game.chart.View) -> Vec<f32> {
+    let m = w.machines
+    let picture: f32 = match game.machines.picture(m) { .Empty => 0.0, .Coarse => 1.0, .Sharp => 2.0 }
+    let r = w.craft.at.len() / game.layout.RS
+    let heat = std.f32.clamp((9.0 - r) / 8.0, 0.0, 1.0)
+    let dim: f32 = 1750.0 / 2600.0
+    let away = r * game.layout.RS / 2600.0
+    let target = if w.mode == .Trip || w.mode == .Cut { w.goal } else { NOWHERE }
+    let out: Vec<f32> = [
+        // eye, direction, up, field of view
+        v.eye.x, v.eye.y, v.eye.z, v.ahead.x, v.ahead.y, v.ahead.z, v.up.x, v.up.y, v.up.z, v.fov,
+        // speed, rush, near, active, target, fade, title, intro
+        w.speed, rush(w), w.near, w.active, target, w.fade, w.title, w.intro,
+        // events, quality, found, how many
+        w.events.to_f32(), w.quality, w.found.to_f32(), w.found.popcount().to_f32(),
+        // heat, hover, light
+        heat * heat, w.hover, std.f32.min(1.0, (1.0 + dim * dim) / (1.0 + away * away)),
+        // line: cut, waiting, applied, ignored
+        if m.line.cut { 1.0 } else { 0.0 }, game.queue.waiting(m.line).to_f32(), m.line.applied.to_f32(), m.line.ignored.to_f32(),
+        // gate rule, versions, live marker, press, overloaded, scanner, warning
+        m.rule.to_f32(), m.versions.to_f32(), m.live, m.press, if m.overloaded { 1.0 } else { 0.0 }, m.scan, m.warning,
+        // picture, preview first, screen hue, lamp hue, signal, clock
+        picture, if m.preview_first { 1.0 } else { 0.0 }, m.screen_hue, m.lamp_hue, m.signal, m.t,
+    ]
+    for i in 0..5u64 { out.push(w.drawers[i]) }
+    for i in 0..game.machines.FRAMES { out.push(game.machines.frame_height(m, i)) }
+    // Eidos parcels: x, waiting row, state (0 none, 1 moving, 2 waiting, 3 already applied)
+    let waiting: u64 = 0
+    for i in 0..game.queue.LIMIT {
+        if i < m.line.parcels.len() {
+            let p = m.line.parcels[i]
+            out.push(p.x)
+            if p.moving { out.push(0.0) } else {
+                out.push((waiting / 3).to_f32())
+                waiting += 1
+            }
+            out.push(if p.known { 3.0 } else if p.moving { 1.0 } else { 2.0 })
+        } else {
+            out.push(0.0)
+            out.push(0.0)
+            out.push(0.0)
+        }
+    }
+    // Every place: x and y on screen, distance, state (0 off screen, 1 unknown, 2 found, 4 more when heading there)
+    for i in 0..game.chart.PLACES {
+        let p = game.chart.mark(v, game.chart.site(i))
+        out.push(p.x)
+        out.push(p.y)
+        out.push(p.far)
+        let known: f32 = if w.found & (1 << i.to_u32()) != 0 { 2.0 } else { 1.0 }
+        out.push(if !p.shown { 0.0 } else if target == i.to_f32() { known + 4.0 } else { known })
+    }
+    out
+}
+
+/// One frame of any length, in steps short enough for doors and queues. Slow devices keep real time this way.
+/// Presses count once, in the first step.
+priv fn catch_up(mut w: World, input: Input, dt: f32) {
+    let steps = std.f32.ceil(dt / 0.05).to_u64()
+    let part = dt / steps.to_f32()
+    advance(mut w, input, part)
+    let events = w.events
+    let stick = game.flight.Stick { look_x: 0.0, look_y: 0.0, ..input.stick }
+    let point = std.f32.min(input.point, 1.0)
+    let held = Input { stick, point, use_now: false, close: false, go: NOWHERE, skip: false, ..input }
+    for _ in 1..steps {
+        advance(mut w, held, part)
+        events = events | w.events
+    }
+    w.events = events
+}
+
+@export("game_init")
+pub fn game_init() -> u64 { std.hot.box_new(World {}) }
+
+/// Advances by `dt` seconds. Returns values written, or 0 for a dead handle or short buffers.
+@export("game_step")
+pub fn game_step(h: u64, dt: f32, input: [f32], mut out: [f32]) -> u32 {
+    if input.len() < INPUT_N { return 0 }
+    let stick = game.flight.Stick {
+        right: input[0], ahead: input[1], rise: input[2], run: input[3] > 0.5, look_x: input[4], look_y: input[5], still: input[19] > 0.5,
+    }
+    let i = Input {
+        stick, use_now: input[6] > 0.5, close: input[7] > 0.5, go: input[8],
+        point: input[9], point_x: input[10], point_y: input[11], playing: input[12] > 0.5,
+        aspect: std.f32.clamp(input[13], 0.2, 8.0), calm: input[14] > 0.5, frame_ms: input[15],
+        fov: std.f32.clamp(input[16], 0.2, 2.4), skip: input[17] > 0.5, known: input[18],
+    }
+    let written = std.hot.try_with_box_mut(h, { mut w: World =>
+        catch_up(mut w, i, std.f32.clamp(dt, 0.001, 0.25))
+        let f = frame(w, camera(w, i))
+        if f.len() > out.len() { return 0u32 }
+        for k in 0..f.len() { out[k] = f[k] }
+        f.len().to_u32()
+    })
+    written ?? 0u32
+}
+
+/// Asteroids, eight floats each: x, y, z, radius, spin axis yaw and pitch, spin rate, shape. Returns how many.
+@export("game_rocks")
+pub fn game_rocks(mut out: [f32]) -> u32 { game.rocks.place(mut out).to_u32() }
+
+/// Surface radius of a rock shape along each direction: 0 to 5 are asteroids, 6 is the moon. Returns how many.
+@export("game_rock_shape")
+pub fn game_rock_shape(kind: u32, dirs: [f32], mut out: [f32]) -> u32 { game.rocks.shape(kind, dirs, mut out).to_u32() }
+
+/// Light paths for an eye `r` Schwarzschild radii from the hole. Returns values written, or 0 for a short buffer.
+@export("game_lens")
+pub fn game_lens(r: f32, mut out: [f32]) -> u32 {
+    if out.len() < game.lens.SIZE || !(r > 1.6) { return 0 }
+    game.lens.trace(r, mut out)
+    game.lens.SIZE.to_u32()
+}
+
+priv fn playing(at: game.flight.Pose) -> World {
+    World { mode: .Free, since: 5.0, title: 0.0, craft: game.flight.Craft { at: at.at, yaw: at.yaw, pitch: at.pitch } }
+}
+
+/// Runs a trip to place `b` and checks every step of it. Returns its length in seconds, or 99 when something was wrong.
+priv fn ride(mut w: World, b: u64, input: Input, dt: f32) -> f32 {
+    catch_up(mut w, Input { go: b.to_f32(), ..input }, dt)
+    let t = dt
+    let last_speed = w.speed
+    let seen = w.events
+    while w.active != b.to_f32() {
+        let was = w.craft.pose()
+        catch_up(mut w, input, dt)
+        seen = seen | w.events
+        t += dt
+        let ahead = game.flight.forward(was.yaw, was.pitch).dot(game.flight.forward(w.craft.yaw, w.craft.pitch))
+        let turned = std.f32.acos(std.f32.min(1.0, ahead))
+        let moved = w.craft.at.sub(was.at).len()
+        let ok = t < 5.0
+            && w.craft.at.len() > 12.5 * game.layout.RS
+            && !game.flight.is_inside(w.craft.at)
+            // Speed never jumps: at most half as much again as the step before, give or take a start from rest.
+            && moved < last_speed * dt * 1.5 + 60.0 * dt
+            && turned < 3.0 * dt + 0.001
+        if !ok { return 99.0 }
+        last_speed = moved / dt
+    }
+    if seen & EV_OPEN == 0 || seen & EV_ARRIVED == 0 { return 99.0 }
+    t
+}
+
+test "the autopilot reaches every place from the start and from every other place" {
+    for tall in [false, true] {
+        let input = Input { aspect: if tall { 0.46 } else { 1.6 } }
+        for a in 0..=game.chart.PLACES {
+            for b in 0..game.chart.PLACES {
+                if a == b { continue }
+                let w = playing(if a == game.chart.PLACES { game.trip.start() } else { game.chart.stop(a, input.aspect, input.fov) })
+                if a < game.chart.PLACES { w.mode = .Reading }
+                if a < game.chart.PLACES { w.active = a.to_f32() }
+                assert ride(mut w, b, input, 1.0 / 60.0) < 5.0
+                assert w.goal == NOWHERE && w.mode == .Reading
+            }
+        }
+    }
+}
+
+test "steering or closing hands a trip over without a cut" {
+    for closing in [false, true] {
+        let w = playing(game.trip.start())
+        advance(mut w, Input { go: game.layout.JOB_IIIT_LUCKNOW.to_f32() }, 0.016)
+        for _ in 0..100u64 { advance(mut w, Input {}, 0.016) }
+        assert w.mode == .Trip && w.speed > 600.0
+        let was = w.craft.pose()
+        let speed = w.speed
+        let stop = if closing { Input { close: true } } else { Input { stick: game.flight.Stick { right: 1.0 } } }
+        advance(mut w, stop, 0.016)
+        assert w.mode == .Free && w.goal == NOWHERE && w.active == NOWHERE
+        assert w.craft.at.sub(was.at).len() < speed * 0.016 * 1.5 && w.craft.yaw == was.yaw
+        for _ in 0..90u64 { advance(mut w, Input {}, 0.016) }
+        assert w.speed < 5.0
+    }
+    // A light touch of the stick is not steering.
+    let w = playing(game.trip.start())
+    advance(mut w, Input { go: 3.0 }, 0.016)
+    advance(mut w, Input { stick: game.flight.Stick { right: 0.2 } }, 0.016)
+    assert w.mode == .Trip
+}
+
+test "reduced motion fades to a place instead of flying" {
+    let w = playing(game.trip.start())
+    let calm = Input { calm: true }
+    advance(mut w, Input { go: game.layout.CONTACT.to_f32(), ..calm }, 0.016)
+    let from = w.craft.at
+    let t: f32 = 0.016
+    while w.active < 0.0 && t < 2.0 {
+        assert w.craft.at == from && rush(w) == 0.0
+        advance(mut w, calm, 0.016)
+        t += 0.016
+    }
+    // The cut itself happens in the dark.
+    assert w.fade == 1.0 && w.active == game.layout.CONTACT.to_f32()
+    while w.fade > 0.0 {
+        advance(mut w, calm, 0.016)
+        t += 0.016
+    }
+    assert t < 0.8
+    // Nothing sways afterwards.
+    let held = w.craft.at
+    for _ in 0..200u64 { advance(mut w, calm, 0.016) }
+    assert w.craft.at.sub(held).len() < 0.001 && w.craft.bank == 0.0
+}
+
+test "the hole swallows the visitor and returns them to the start" {
+    let w = playing(game.flight.Pose { at: game.flight.v3(0.0, 0.0, 1.3 * game.layout.RS), yaw: std.f32.PI, pitch: 0.0 })
+    advance(mut w, Input {}, 0.016)
+    assert w.events & EV_FELL != 0
+    let seen: u32 = 0
+    let dark: f32 = 0.0
+    for _ in 0..130u64 {
+        advance(mut w, Input {}, 0.016)
+        seen = seen | w.events
+        dark = std.f32.max(dark, w.fade)
+        assert camera(w, Input {}).eye.len() > 1.69 * game.layout.RS
+    }
+    assert dark == 1.0 && w.fade == 0.0 && seen & (EV_FELL | EV_ARRIVED) == 0
+    assert w.mode == .Free && w.craft.at.sub(game.trip.start().at).len() < 1.0
+}
+
+test "the opening leads from the page shot to the start without a cut" {
+    let w = World {}
+    for _ in 0..50u64 { advance(mut w, Input { playing: false }, 0.016) }
+    assert w.mode == .Page && w.title == 1.0 && w.intro == 0.0
+    let was = w.craft.pose()
+    let last: f32 = 0.0
+    let t: f32 = 0.0
+    while w.intro < 1.0 && t < 9.0 {
+        advance(mut w, Input {}, 0.016)
+        t += 0.016
+        let ahead = game.flight.forward(was.yaw, was.pitch).dot(game.flight.forward(w.craft.yaw, w.craft.pitch))
+        assert std.f32.acos(std.f32.min(1.0, ahead)) < 1.5 * 0.016
+        assert w.craft.at.sub(was.at).len() < last * 1.5 + 0.5 && w.fade == 0.0
+        last = w.craft.at.sub(was.at).len()
+        was = w.craft.pose()
+    }
+    assert std.f32.abs(t - game.trip.OPENING) < 0.05
+    let end = game.trip.start()
+    assert w.mode == .Free && w.title == 0.0 && w.craft.at.sub(end.at).len() < 0.5
+    assert std.f32.abs(game.flight.arc(w.craft.yaw, end.yaw)) < 0.001 && std.f32.abs(w.craft.pitch - end.pitch) < 0.001
+}
+
+test "the opening gives way to skip, use, steering and a chosen place" {
+    let asks: Vec<Input> = [
+        Input { skip: true }, Input { use_now: true }, Input { stick: game.flight.Stick { ahead: 1.0 } }, Input { go: 2.0 }, Input { go: 101.0 },
+    ]
+    for k in 0..asks.len() {
+        let w = World {}
+        advance(mut w, Input { playing: false }, 0.016)
+        for _ in 0..150u64 { advance(mut w, Input {}, 0.016) }
+        assert w.mode == .Opening
+        let was = w.craft.at
+        let speed = w.speed
+        advance(mut w, asks[k], 0.016)
+        assert w.mode == (if k == 2 { Mode.Free } else { Mode.Trip }) && w.intro == 1.0
+        assert w.craft.at.sub(was).len() < speed * 0.016 * 1.5
+        for _ in 0..300u64 { advance(mut w, Input {}, 0.016) }
+        assert w.title == 0.0
+        if k < 2 { assert w.mode == .Free && w.craft.at.sub(game.trip.start().at).len() < 0.5 }
+        if k == 3 { assert w.active == 2.0 }
+        if k == 4 { assert w.mode == .Free && w.craft.at.sub(game.chart.arrival(1).at).len() < 0.5 }
+    }
+}
+
+test "going back to the page and returning resumes where the visitor was" {
+    let w = playing(game.chart.arrival(3))
+    advance(mut w, Input { playing: false }, 0.016)
+    for _ in 0..200u64 { advance(mut w, Input { playing: false }, 0.016) }
+    assert w.title == 1.0 && w.fade == 0.0 && w.craft.at.len() < 17.0 * game.layout.RS
+    for _ in 0..300u64 { advance(mut w, Input {}, 0.016) }
+    assert w.mode == .Free && w.craft.at.sub(game.chart.arrival(3).at).len() < 1.0
+}
+
+test "a place is discovered once, by opening it or by flying past" {
+    let w = playing(game.trip.start())
+    let news: u64 = 0
+    for i in 0..game.chart.PLACES {
+        let _ = ride(mut w, i, Input {}, 0.033)
+        assert w.found & (1 << i.to_u32()) != 0
+    }
+    assert w.found == game.chart.ALL
+    let _ = ride(mut w, 0, Input {}, 0.033)
+    assert w.events & (EV_FOUND | EV_ALL) == 0
+
+    // Past the skills row: only the ones close by count, one at a time.
+    let w = playing(game.chart.stop(game.layout.SKILLS_LANGUAGES, 1.6, 0.95))
+    for _ in 0..30u64 {
+        advance(mut w, Input {}, 0.016)
+        if w.events & EV_FOUND != 0 { news += 1 }
+    }
+    assert news == 1 && w.found == 1 << game.layout.SKILLS_LANGUAGES.to_u32()
+}
+
+test "the last discovery says so, and places known from before stay silent" {
+    let w = playing(game.trip.start())
+    let all_but_one = (game.chart.ALL - 1).to_f32()
+    advance(mut w, Input { known: all_but_one }, 0.016)
+    assert w.found == game.chart.ALL - 1 && w.events & (EV_FOUND | EV_ALL) == 0
+    advance(mut w, Input { known: 1.0e9 }, 0.016)
+    assert w.found <= game.chart.ALL && w.events & (EV_FOUND | EV_ALL) == 0
+    let w = playing(game.chart.stop(0, 1.6, 0.95))
+    w.found = game.chart.ALL - 1
+    open_place(mut w, 0)
+    assert w.events & EV_FOUND != 0 && w.events & EV_ALL != 0
+}
+
+test "clicking a marker sets off for it" {
+    let w = playing(game.trip.start())
+    advance(mut w, Input {}, 0.016)
+    let m = game.chart.mark(camera(w, Input {}), game.chart.site(game.layout.PROFILE))
+    let over = Input { point: 1.0, point_x: m.x + 0.02, point_y: m.y }
+    advance(mut w, over, 0.016)
+    assert w.hover == 0.0 && w.mode == .Free
+    advance(mut w, Input { point: 1.0, point_x: m.x, point_y: m.y + 0.2 }, 0.016)
+    assert w.hover == NOWHERE
+    // A click counts even when the pointer was not there the frame before: a finger has no hover.
+    advance(mut w, Input { point: 2.0, ..over }, 0.016)
+    assert w.mode == .Trip && w.goal == 0.0
+    let f = frame(w, camera(w, Input {}))
+    assert f[f.len() - game.chart.PLACES * 4 + 3] == 5.0
+}
+
+test "using something opens it, and using it again works it" {
+    let w = playing(game.chart.stop(game.layout.PROJECT_SPATIAL, 1.6, 0.95))
+    advance(mut w, Input {}, 0.016)
+    assert w.near == game.layout.PROJECT_SPATIAL.to_f32()
+    advance(mut w, Input { use_now: true }, 0.016)
+    assert w.active == w.near && w.machines.overloaded && w.events & EV_OPEN != 0
+    advance(mut w, Input { use_now: true }, 0.016)
+    assert !w.machines.overloaded && w.events & EV_USE != 0 && w.events & EV_OPEN == 0
+    let was = w.craft.pose()
+    advance(mut w, Input { close: true }, 0.016)
+    assert w.active == NOWHERE && w.events & EV_CLOSE != 0 && w.mode == .Free && w.craft.at.sub(was.at).len() < 0.1
+    // Both in one frame: closing wins.
+    advance(mut w, Input { use_now: true }, 0.016)
+    advance(mut w, Input { use_now: true, close: true }, 0.016)
+    assert w.active == NOWHERE && w.mode == .Free
+}
+
+test "a slow device covers the same ground in the same time" {
+    let quick = playing(game.trip.start())
+    let slow = playing(game.trip.start())
+    let run = Input { stick: game.flight.Stick { rise: 1.0, ahead: 0.5 } }
+    for _ in 0..360u64 { catch_up(mut quick, run, 1.0 / 120.0) }
+    for _ in 0..12u64 { catch_up(mut slow, run, 0.25) }
+    assert quick.craft.at.sub(game.trip.start().at).len() > 100.0
+    assert quick.craft.at.sub(slow.craft.at).len() < 1.0
+}
+
+test "slow frames lower the render scale and fast ones restore it" {
+    let w = playing(game.trip.start())
+    for _ in 0..200u64 { advance(mut w, Input { frame_ms: 40.0 }, 0.04) }
+    assert w.quality == 0.55
+    for _ in 0..900u64 { advance(mut w, Input { frame_ms: 10.0 }, 0.04) }
+    assert w.quality == 1.0
+    // The first second after arriving does not count.
+    hand_over(mut w)
+    for _ in 0..24u64 { advance(mut w, Input { frame_ms: 150.0 }, 0.04) }
+    assert w.quality == 1.0 && w.slow_ms < 17.5
+}

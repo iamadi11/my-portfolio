@@ -1,0 +1,103 @@
+/// Light around the black hole. Lengths are in Schwarzschild radii.
+///
+/// Around a non-rotating hole every ray stays in one plane, where u = 1/r follows u'' = 1.5 u² - u over the angle
+/// swept. So one fan of rays from the eye describes the whole sky: the shader finds its ray in this table by the angle
+/// from the hole, reads where it meets the disc, and where it finally points.
+namespace game.lens
+
+/// Rays: half fall in, half escape, packed towards the edge of the shadow where the picture changes fastest.
+pub const RAYS: u64 = 256
+pub const HALF: u64 = 128
+/// Angle samples over one and a half turns: enough for the direct image, the one bent over the hole, and the ring.
+pub const STEPS: u64 = 192
+const SWEEP: f32 = 9.424778
+/// Widest ray in the table, radians from the hole. Beyond it the shader uses the weak-field formula.
+pub const WIDEST: f32 = 2.6
+/// Floats written: u for every ray and step, then the final angle of every ray.
+pub const SIZE: u64 = RAYS * STEPS + RAYS
+
+/// Angular radius of the shadow for an eye at distance `r`.
+pub fn shadow(r: f32) -> f32 {
+    let u = 1.0 / r
+    std.f32.asin(std.f32.min(1.0, u / std.f32.sqrt(4.0 / 27.0 + u * u * u)))
+}
+
+/// Angle from the hole of ray `i`.
+priv fn aim(edge: f32, i: u64) -> f32 {
+    let k = (i % HALF).to_f32() / (HALF - 1).to_f32()
+    let k = k * k * k
+    if i < HALF { edge * (1.0 - k) } else { edge + (WIDEST - edge) * k }
+}
+
+/// Traces the fan for an eye at distance `r`, into `out`.
+pub fn trace(r: f32, mut out: [f32]) {
+    let edge = shadow(r)
+    let h = SWEEP / (STEPS - 1).to_f32()
+    for i in 0..RAYS {
+        let (s, c) = std.f32.sin_cos(std.f32.max(0.0002, aim(edge, i)))
+        let u = 1.0 / r
+        let du = u * c / s
+        let last = SWEEP
+        let gone = false
+        for j in 0..STEPS {
+            out[j * RAYS + i] = std.f32.clamp(u, -1000.0, 1000.0)
+            if u > 1.0 || gone {
+                // Past the horizon, or out at infinity: a straight line keeps the shader's interpolation honest.
+                u += du * h
+                continue
+            }
+            // Runge-Kutta, fourth order.
+            let a1 = 1.5 * u * u - u
+            let u2 = u + du * h * 0.5
+            let d2 = du + a1 * h * 0.5
+            let a2 = 1.5 * u2 * u2 - u2
+            let u3 = u + d2 * h * 0.5
+            let d3 = du + a2 * h * 0.5
+            let a3 = 1.5 * u3 * u3 - u3
+            let u4 = u + d3 * h
+            let d4 = du + a3 * h
+            let a4 = 1.5 * u4 * u4 - u4
+            let to = u + h / 6.0 * (du + 2.0 * d2 + 2.0 * d3 + d4)
+            du += h / 6.0 * (a1 + 2.0 * a2 + 2.0 * a3 + a4)
+            if to <= 0.0 {
+                last = (j.to_f32() + u / (u - to)) * h
+                gone = true
+            }
+            u = to
+        }
+        out[RAYS * STEPS + i] = last
+    }
+}
+
+priv fn traced(r: f32) -> Vec<f32> {
+    let out: Vec<f32> = []
+    for _ in 0..SIZE { out.push(0.0) }
+    trace(r, mut out)
+    out
+}
+
+test "the shadow has the size general relativity gives it" {
+    // Far away its radius is 3√3/2 = 2.598 Schwarzschild radii.
+    assert std.f32.abs(shadow(1000.0) * 1000.0 - 2.598) < 0.01
+    // At the photon sphere it fills half the sky.
+    assert std.f32.abs(shadow(1.5) - std.f32.PI / 2.0) < 0.01
+}
+
+test "a ray passing far out bends by twice the radius over the distance" {
+    let r: f32 = 2000.0
+    let fan = traced(r)
+    // Closest escaping ray to an impact parameter of 60.
+    let i = HALF
+    let edge = shadow(r)
+    while r * std.f32.sin(aim(edge, i)) < 60.0 { i += 1 }
+    let b = r * std.f32.sin(aim(edge, i))
+    let bend = fan[RAYS * STEPS + i] - (std.f32.PI - aim(edge, i))
+    assert std.f32.abs(bend - 2.0 / b) < 0.15 * 2.0 / b
+}
+
+test "rays inside the shadow fall in and rays outside escape" {
+    let fan = traced(16.0)
+    // The few rays beside the edge circle for longer than the table lasts.
+    for i in 12..HALF { assert fan[(STEPS - 1) * RAYS + i] > 1.0 }
+    for i in HALF + 12..RAYS { assert fan[RAYS * STEPS + i] < SWEEP }
+}

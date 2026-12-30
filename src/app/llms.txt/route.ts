@@ -1,4 +1,3 @@
-import { SHEETS, SHEET_COUNT } from '@/components/blueprint/sheets';
 import { SITE } from '@/content/site';
 import { getSiteOrigin } from '@/lib/site';
 
@@ -17,11 +16,13 @@ export function GET(): globalThis.Response {
 
 ## Main Pages
 
-\`/\` is a single page drawn as a set of ${SHEET_COUNT} sheets (${SHEETS.map((s) => s.title.toLowerCase()).join(', ')}); every fact is plain HTML.
+\`/\` is a single page of plain HTML holding every fact. Visitors can also open the same content as a space exploration game.
 
-- [Home](${origin}/): The whole drawing set, starting at the title block.
-- [Revision history](${origin}/#revisions): Work history and education.
-- [Variables](${origin}/#variables): Skills and tools.
+- [Home](${origin}/): Profile, experience, projects, toolkit and contact.
+- [Résumé](${origin}/resume): One printable page.
+- [Experience](${origin}/#experience): Work history and education.
+- [Projects](${origin}/#projects): Problem, decision and limits of each.
+- [Toolkit](${origin}/#toolkit): Skills and tools.
 - [Contact](${origin}/#contact): Email, phone, GitHub and LinkedIn.
 
 ## Experience

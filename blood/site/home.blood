@@ -1,0 +1,380 @@
+/// The home page: the whole portfolio as one static document. In the 3D world the same articles are the panels,
+/// so an element's id here is a place's id in `game/world.json`.
+namespace site.home
+
+priv fn button(class: str, action: str, text: str, mut v: web.View<()>) {
+    v.el("button", class: class) { v =>
+        v.attr("type", "button")
+        v.attr("data-do", action)
+        v.text(text)
+    }
+}
+
+priv fn header(c: site.content.Content, mut v: web.View<()>) {
+    v.link("#main", class: "skip") { v => v.text("Skip to content") }
+    v.header(class: "bar") { v =>
+        v.link("#top", class: "bar-name") { v => v.text(c.name) }
+        v.nav(class: "bar-nav", label: "Sections") { v =>
+            v.link("#experience") { v => v.text("Career") }
+            v.link("#projects") { v => v.text("Projects") }
+            v.link("#toolkit") { v => v.text("Toolkit") }
+            v.link("#contact") { v => v.text("Contact") }
+            v.link("/resume") { v => v.text("Résumé") }
+        }
+    }
+}
+
+priv fn hero(c: site.content.Content, mut v: web.View<()>) {
+    v.section(id: "top", class: "hero") { v =>
+        v.el("picture", class: "poster") { v =>
+            v.el("source") { v =>
+                v.attr("media", "(max-aspect-ratio: 1/1)")
+                v.attr("srcset", c.poster_tall)
+            }
+            v.el("img") { v =>
+                v.attr("src", c.poster_wide)
+                v.attr("alt", "")
+                v.attr("width", "1920")
+                v.attr("height", "1080")
+                v.attr("fetchpriority", "high")
+            }
+        }
+        v.div(class: "hero-text") { v =>
+            v.h1 { v => v.text(c.name) }
+            v.p(class: "hero-role") { v => v.text(c.role) }
+            v.p(class: "hero-line") { v => v.text("I build web products that keep working when the connection doesn’t. My work is out here, in orbit around a black hole. Fly through it, or read it as a page.") }
+            v.div(class: "hero-acts") { v =>
+                v.el("button", id: "enter", class: "act act-main") { v =>
+                    v.attr("type", "button")
+                    v.attr("hidden", "")
+                    v.text("Start exploring")
+                }
+                v.link("#profile", class: "act") { v => v.text("Read as a page") }
+            }
+        }
+    }
+}
+
+priv fn heading(id: str, title: str, mut v: web.View<()>) {
+    v.h2(id: id) { v => v.text(title) }
+}
+
+priv fn links(c: site.content.Content, mut v: web.View<()>) {
+    for l in c.links { v.li { v => v.link(l.href, class: "act") { v => v.text(l.label) } } }
+    v.li { v => v.link("/resume", class: "act") { v => v.text("Résumé") } }
+}
+
+priv fn profile(c: site.content.Content, mut v: web.View<()>) {
+    v.section(class: "section about") { v =>
+        v.attr("aria-labelledby", "profile-title")
+        v.el("article", id: "profile", class: "place") { v =>
+            heading("profile-title", "Hello, I’m Aditya", mut v)
+            v.p(class: "lede") { v => v.text(c.statement) }
+            v.p { v => v.text("${c.role}. ${c.status}, ${c.location}.") }
+            v.ul(class: "acts") { v =>
+                v.li { v => v.link("mailto:${c.email}", class: "act act-main") { v => v.text("Email me") } }
+                links(c, mut v)
+            }
+        }
+    }
+}
+
+priv fn bar(kind: str, size: f32, text: str, mut v: web.View<()>) {
+    v.span(class: kind) { v =>
+        v.attr("style", "--size:${size}")
+        v.leaf("span", class: "bar-fill")
+        v.span(class: "bar-text") { v => v.text(text) }
+    }
+}
+
+priv fn measure(m: site.measures.Measure, mut v: web.View<()>) {
+    v.div(class: "measure") { v =>
+        v.p(class: "measure-name") { v =>
+            v.el("b") { v => v.text(m.figure) }
+            v.text(" ${m.label}")
+        }
+        v.div(class: "measure-bars", decorative: true) { v =>
+            bar("bar-row bar-before", m.before, m.before_text, mut v)
+            bar("bar-row bar-after", m.after, m.after_text, mut v)
+        }
+    }
+}
+
+priv fn role(r: site.content.Role, mut v: web.View<()>) {
+    v.div(class: "role") { v =>
+        v.p(class: "role-title") { v =>
+            v.el("b") { v => v.text(r.role) }
+            v.span { v => v.text(r.period) }
+        }
+        if !r.highlights.is_empty() {
+            v.ul(class: "role-list") { v =>
+                for h in r.highlights {
+                    v.li { v =>
+                        v.p { v => v.text(h) }
+                        if h.contains("200+ enterprise merchants") {
+                            v.div(class: "merchants") { v =>
+                                v.leaf("span", class: "merchants-grid", decorative: true)
+                                v.p(class: "measure-name") { v =>
+                                    v.el("b") { v => v.text("200+") }
+                                    v.text(" merchants, one square each")
+                                }
+                            }
+                        }
+                        let found = site.measures.of(r.org, h)
+                        if !found.is_empty() {
+                            v.div(class: "measures") { v =>
+                                for m in found { measure(m, mut v) }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if !r.stack.is_empty() { v.p(class: "stack") { v => v.text(r.stack) } }
+    }
+}
+
+/// A control and a live reading for the object in the world. Shown only there; the script fills the reading.
+priv fn machine(action: str, mut v: web.View<()>) {
+    v.div(class: "machine") { v =>
+        button("act act-main", "use", action, mut v)
+        v.p { v => v.attr("role", "status") }
+    }
+}
+
+priv fn experience(c: site.content.Content, mut v: web.View<()>) {
+    v.section(id: "experience", class: "section") { v =>
+        v.attr("aria-labelledby", "revisions")
+        heading("revisions", "Career", mut v)
+        for i in 0..c.experience.len() {
+            let org = c.experience[i].org.clone()
+            // Consecutive roles at one employer share an article.
+            if i > 0 && c.experience[i - 1].org == org { continue }
+            let id = "job-${site.content.slug(org)}"
+            v.el("article", id: id, class: "place job") { v =>
+                v.div(class: "job-org") { v =>
+                    v.h3 { v => v.text(org) }
+                    if !c.experience[i].location.is_empty() { v.p { v => v.text(c.experience[i].location) } }
+                }
+                v.div(class: "job-roles") { v =>
+                    if org == "Cashfree Payments" { machine("Change the rule", mut v) }
+                    for j in i..c.experience.len() {
+                        if c.experience[j].org != org { break }
+                        role(c.experience[j], mut v)
+                    }
+                }
+            }
+        }
+        for e in c.education {
+            let id = "job-${site.content.slug(e.org)}"
+            v.el("article", id: id, class: "place job") { v =>
+                v.div(class: "job-org") { v => v.h3 { v => v.text(e.org) } }
+                v.div(class: "job-roles") { v => role(e, mut v) }
+            }
+        }
+    }
+}
+
+priv fn action(id: str) -> str {
+    match id {
+        "eidos" => "Cut or join the line",
+        "mcp-ui" => "Publish a version",
+        "spatial" => "Overload a frame",
+        "sidecar" => "Load the picture again",
+        _ => "Change the picture",
+    }
+}
+
+priv fn note(name: str, text: str, mut v: web.View<()>) {
+    v.div { v =>
+        v.el("dt") { v => v.text(name) }
+        v.el("dd") { v => v.text(text) }
+    }
+}
+
+priv fn projects(c: site.content.Content, mut v: web.View<()>) {
+    v.section(id: "projects", class: "section") { v =>
+        v.attr("aria-labelledby", "projects-title")
+        heading("projects-title", "Projects", mut v)
+        for p in c.projects {
+            let id = "project-${p.id}"
+            v.el("article", id: id, class: "place project") { v =>
+                v.div(class: "project-head") { v =>
+                    v.h3 { v => v.text(p.title) }
+                    v.p(class: "lede") { v => v.text(p.summary) }
+                    v.ul(class: "acts") { v =>
+                        for l in p.links {
+                            let name = "${p.title}: ${l.label}"
+                            v.li { v => v.link(l.href, class: "act", label: name) { v => v.text(l.label) } }
+                        }
+                    }
+                }
+                v.div(class: "project-notes") { v =>
+                    machine(action(p.id), mut v)
+                    v.el("dl") { v =>
+                        note("Problem", p.problem, mut v)
+                        note("Decision", p.decision, mut v)
+                        note("Limits", p.boundary, mut v)
+                        note("Built with", std.text.join(p.stack, ", "), mut v)
+                    }
+                    v.p(class: "stack") { v =>
+                        let name = "${p.title}: source for these notes"
+                        v.link(p.source, label: name) { v => v.text("Source for these notes") }
+                    }
+                }
+            }
+        }
+    }
+}
+
+priv fn toolkit(c: site.content.Content, mut v: web.View<()>) {
+    let places = site.evidence.places(c)
+    v.section(id: "toolkit", class: "section") { v =>
+        v.attr("aria-labelledby", "variables")
+        heading("variables", "Toolkit", mut v)
+        for g in c.skills {
+            let id = "skills-${site.content.slug(g.group)}"
+            v.el("article", id: id, class: "place kit") { v =>
+                v.h3 { v => v.text(g.group) }
+                v.el("dl") { v =>
+                    for skill in g.items.split(", ") {
+                        let used: Vec<str> = []
+                        for p in places { if site.evidence.mentions(p.text, skill) { used.push(p.name.clone()) } }
+                        v.div { v =>
+                            v.el("dt") { v => v.text(skill) }
+                            v.el("dd") { v => if !used.is_empty() { v.text(std.text.join(used, ", ")) } }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+priv fn contact(c: site.content.Content, mut v: web.View<()>) {
+    v.section(class: "section") { v =>
+        v.attr("aria-labelledby", "contact-title")
+        v.el("article", id: "contact", class: "place contact") { v =>
+            heading("contact-title", "Write to me", mut v)
+            v.p(class: "contact-mail") { v =>
+                let at = c.email.find("@") ?? 0
+                v.link("mailto:${c.email}") { v =>
+                    v.text(c.email[0..at])
+                    v.leaf("wbr")
+                    v.text(c.email[at..c.email.len()])
+                }
+            }
+            v.ul(class: "acts") { v =>
+                v.li { v => button("act act-main", "copy", "Copy email", mut v) }
+                v.li { v => v.link(c.phone.href, class: "act") { v => v.text(c.phone.label) } }
+                links(c, mut v)
+            }
+        }
+    }
+    v.footer(class: "section colophon") { v =>
+        v.p { v =>
+            v.text("I also write an illustrated course: ")
+            v.link("/learn") { v => v.text("System design, made visible") }
+            v.text(".")
+        }
+        v.p { v =>
+            v.text("The page is rendered by ")
+            v.link("https://github.com/anomalyco/blood") { v => v.text("Blood") }
+            v.text(". In the 3D world Blood also flies the ship and traces the light around the black hole. ")
+            v.link("https://github.com/iamadi11/my-portfolio") { v => v.text("Read the source") }
+            v.text(".")
+        }
+        v.p { v =>
+            v.text("Spacecraft models: courtesy of NASA, changed. Planet pictures: ")
+            v.link("https://www.solarsystemscope.com/textures/") { v => v.text("Solar System Scope") }
+            v.text(", ")
+            v.link("https://creativecommons.org/licenses/by/4.0/") { v => v.text("CC BY 4.0") }
+            v.text(", changed; NASA, JPL and USGS.")
+        }
+        button("act", "theme", "Switch light or dark", mut v)
+    }
+}
+
+priv fn zone_button(i: u64, label: str, mut v: web.View<()>) {
+    v.li { v =>
+        v.el("button") { v =>
+            v.attr("type", "button")
+            v.attr("data-zone", "${i}")
+            v.text(label)
+        }
+    }
+}
+
+/// Signs and controls for the 3D world. Hidden until it starts.
+priv fn hud(mut v: web.View<()>) {
+    v.div(id: "hud", class: "hud") { v =>
+        v.attr("hidden", "")
+        v.nav(class: "hud-top", label: "Destinations") { v =>
+            v.ul { v =>
+                zone_button(0, "Arrival", mut v)
+                zone_button(1, "Career", mut v)
+                zone_button(2, "Projects", mut v)
+                zone_button(3, "Toolkit", mut v)
+                zone_button(4, "Contact", mut v)
+            }
+            v.div(class: "hud-tools") { v =>
+                button("hud-tool", "menu", "Menu", mut v)
+                button("hud-tool", "leave", "Read as a page", mut v)
+            }
+        }
+        v.div(id: "marks", class: "marks", decorative: true) { _ => () }
+        v.p(id: "found", class: "found") { v => v.attr("role", "status") }
+        v.p(id: "hint", class: "hint") { v => v.attr("role", "status") }
+        v.el("button", id: "prompt", class: "prompt") { v =>
+            v.attr("type", "button")
+            v.attr("data-do", "use")
+            v.attr("hidden", "")
+        }
+        v.div(id: "stick", class: "stick", decorative: true) { v => v.leaf("span") }
+    }
+    v.el("dialog", id: "menu", class: "menu") { v =>
+        v.attr("aria-labelledby", "menu-title")
+        v.h2(id: "menu-title") { v => v.text("Paused") }
+        v.ul(id: "places", class: "menu-places") { _ => () }
+        v.el("fieldset") { v =>
+            v.el("legend") { v => v.text("Settings") }
+            v.el("label") { v =>
+                v.el("input") { v => v.attr("type", "checkbox"); v.attr("name", "sound") }
+                v.text("Sound")
+            }
+            v.el("label") { v =>
+                v.text("Volume")
+                v.el("input") { v => v.attr("type", "range"); v.attr("name", "volume"); v.attr("min", "0"); v.attr("max", "100") }
+            }
+            v.el("label") { v =>
+                v.el("input") { v => v.attr("type", "checkbox"); v.attr("name", "calm") }
+                v.text("Steady camera, no long flights")
+            }
+            v.el("label") { v =>
+                v.text("Picture quality")
+                v.el("select") { v =>
+                    v.attr("name", "tier")
+                    for q in ["auto", "high", "balanced", "low"] { v.el("option") { v => v.attr("value", q); v.text(q) } }
+                }
+            }
+        }
+        v.p(class: "menu-keys") { v => v.text("W A S D or arrows to fly, drag to look, R and F to rise and sink, Shift for speed. Click a signal to go there, E to open it, Escape to close it.") }
+        button("act act-main", "resume", "Keep flying", mut v)
+    }
+    v.div(id: "fade", class: "fade", decorative: true) { _ => () }
+}
+
+pub fn draw(c: site.content.Content, mut v: web.View<()>) {
+    v.el("canvas") { v => v.attr("id", "world"); v.attr("aria-hidden", "true") }
+    header(c, mut v)
+    v.main(id: "main") { v =>
+        button("panel-close", "close", "Close", mut v)
+        hero(c, mut v)
+        profile(c, mut v)
+        experience(c, mut v)
+        projects(c, mut v)
+        toolkit(c, mut v)
+        contact(c, mut v)
+    }
+    hud(mut v)
+}

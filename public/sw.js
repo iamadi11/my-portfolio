@@ -1,5 +1,5 @@
 // fallow-ignore-file unused-file
-// Served at /sw.js and registered at runtime by src/components/blueprint/Driver.tsx.
+// Served at /sw.js and registered at runtime by game/src/main.ts.
 /*
  * Offline support for previously visited pages plus the hashed build files they need.
  * Navigations go to the network first (fresh copy wins), build files come from the
@@ -10,7 +10,7 @@
 // this same worker, so one registration serves both. Copied from node_modules by `npm run eidos-sw` (pre-build).
 importScripts('/eidos-sw.js');
 
-const VERSION = 'v3';
+const VERSION = 'v5';
 const PAGES = `pages-${VERSION}`;
 const BUILD = `build-${VERSION}`;
 const OTHER = `other-${VERSION}`;
@@ -19,7 +19,7 @@ self.addEventListener('install', (event) => {
     event.waitUntil(
         caches
             .open(PAGES)
-            .then((c) => c.addAll(['/', '/manifest.webmanifest', '/icon-192x192.png']))
+            .then((c) => c.addAll(['/', '/resume', '/manifest.webmanifest', '/icon-192x192.png']))
             .then(() => self.skipWaiting())
     );
 });
@@ -80,7 +80,7 @@ self.addEventListener('fetch', (event) => {
         return;
     }
 
-    if (url.pathname.startsWith('/_next/static/')) {
+    if (url.pathname.startsWith('/_next/static/') || url.pathname.startsWith('/b/assets/')) {
         event.respondWith(
             caches.open(BUILD).then((c) =>
                 c.match(req).then(

@@ -1,0 +1,53 @@
+/// Measured outcomes drawn to scale. `quote` must appear word for word in the canonical content;
+/// the build fails when it does not, so a bar can never outlive the claim it draws.
+namespace site.measures
+
+pub struct Measure {
+    pub org: str
+    pub quote: str
+    pub figure: str
+    pub label: str
+    pub before: f32
+    pub after: f32
+    pub before_text: str
+    pub after_text: str
+}
+
+pub fn all() -> Vec<Measure> {
+    [
+        Measure { org: "Cashfree Payments", quote: "Reduced Video KYC session drop-offs by 30%", figure: "−30%", label: "Video KYC drop-offs", before: 1.0, after: 0.7, before_text: "Before", after_text: "30% fewer" },
+        Measure { org: "Moresand Technologies", quote: "accelerating feature delivery 3×", figure: "3×", label: "Feature delivery", before: 0.3333, after: 1.0, before_text: "Before", after_text: "3× faster" },
+        Measure { org: "Moresand Technologies", quote: "improving page load time by 50%", figure: "−50%", label: "Page load time", before: 1.0, after: 0.5, before_text: "Before", after_text: "Half" },
+        Measure { org: "Tata 1mg", quote: "cutting CI/CD deployment time by 30%", figure: "−30%", label: "Deployment time", before: 1.0, after: 0.7, before_text: "Before", after_text: "30% less" },
+        Measure { org: "Tata 1mg", quote: "reducing code duplication by 60%", figure: "−60%", label: "Duplicated code", before: 1.0, after: 0.4, before_text: "Before", after_text: "60% less" },
+        Measure { org: "Tata 1mg", quote: "cutting SLA breaches from 70% to 15%", figure: "70% → 15%", label: "SLA breaches", before: 0.7, after: 0.15, before_text: "70%", after_text: "15%" },
+        Measure { org: "Tata 1mg", quote: "production builds 15 → 3 minutes", figure: "15 → 3 min", label: "Production build", before: 1.0, after: 0.2, before_text: "15 min", after_text: "3 min" },
+        Measure { org: "Tata 1mg", quote: "bundles 60% smaller", figure: "−60%", label: "Bundle size", before: 1.0, after: 0.4, before_text: "Before", after_text: "60% smaller" },
+        Measure { org: "Tata 1mg", quote: "reducing manual entry errors by 45%", figure: "−45%", label: "Manual entry errors", before: 1.0, after: 0.55, before_text: "Before", after_text: "45% fewer" },
+    ]
+}
+
+/// Measures quoted by one highlight, in table order.
+pub fn of(org: str, highlight: str) -> Vec<Measure> {
+    let out: Vec<Measure> = []
+    for m in all() {
+        if m.org == org && highlight.contains(m.quote) { out.push(m.clone()) }
+    }
+    out
+}
+
+/// Quotes with no matching highlight: anything here means the content changed under a figure.
+pub fn orphans(c: site.content.Content) -> Vec<str> {
+    let out: Vec<str> = []
+    for m in all() {
+        let found = false
+        for r in 0..c.experience.len() {
+            if c.experience[r].org != m.org { continue }
+            for h in 0..c.experience[r].highlights.len() {
+                if c.experience[r].highlights[h].contains(m.quote) { found = true }
+            }
+        }
+        if !found { out.push(m.quote.clone()) }
+    }
+    out
+}

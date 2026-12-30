@@ -107,16 +107,18 @@ Examples:
 
 ## 10. HOME (/) RULES
 
-`/` is a **drawing set**: six sheets (title block, measured results, assemblies, revision history, variables, contact) drawn the way Apple's accessory dimensional drawings are, following the house rules of `enesozturk/dimensional-drawing` (MIT, vendored as the `dimensional-drawing` and `dimensional-drawing-motion` skills in `.claude/skills/`). Scrolling moves a pen: lines draw themselves, dimensions follow the geometry they measure, project layers lift into exploded views, a camera pulls back. Spec: `docs/blueprint.md`. `/about`, `/tech-stack`, `/contact` and `/v2` redirect to `/` (anchors).
+`/` is one HTML page that can also be opened as a space exploration game around a black hole, **ADITYA.EXE**. Direction: `docs/game-direction.md`. Architecture, build and limits: `docs/world.md`. `/resume` is the printable résumé. `/about`, `/tech-stack` and `/contact` redirect to anchors on `/`.
 
-1. **Content:** all copy for `/` lives in `src/content/site.ts` (`SITE`; types and `SAMPLE` in `src/content/types.ts`). Same truth rules as §0. Drawing labels only restate SITE (each project layer cites the summary phrase it comes from). Optional fields are dropped from the page when empty; never fill them to fill a layout.
-2. **Look:** monochrome only: monochrome ink on light/dark paper with persistent light/dark/system preference, grays only, no accent colour. Things are told apart by line weight, dash, hatch and gray fill. Arimo caps lettering; sheet titles are drawn by the pen in the single-stroke Hershey Simplex font (`lettering.tsx`). Real content is HTML; SVG drawings are `aria-hidden` decoration.
-3. **Layout:** `src/components/blueprint/`: `pen.tsx` (drawing kit, server-rendered SVG with time windows), `scene.tsx` (`Scene`, `SheetFrame`, `win`), `lettering.tsx`, `xref.ts`, `drive.ts` (GSAP-backed scroll → scene time, deterministic drawing state), `sheets.ts`, `sections/*` (one file + CSS per sheet).
-4. **Performance gates:** sections remain server components; owner requests GSAP (2026-10-29); first-load JS for `/` stays ≤ 180 kB; animate only opacity, transform and stroke-dashoffset; no layout shift (pinned stages are fixed-height sticky boxes).
-5. **Devices:** must work at iPhone mini (375×812), iPhone 16 Pro (402×874), tablet (768×1024), 1280×800, 1440×900 and 1920×1080, with no horizontal scroll. Respect safe areas (`viewport-fit=cover`).
-6. **PWA:** installable (`src/app/manifest.ts`, icons in `public/`) and offline-capable (`public/sw.js`: network-first page, cache-first build files). Bump `VERSION` in `sw.js` when its caching rules change.
-7. **Motion:** reduced motion shows every sheet finished, with no scroll-linked animation.
-8. **Backend:** Redis-backed features (Eidos contact form, live readers) render only when Redis env vars exist (`src/lib/redis.ts`); see `docs/blueprint.md` → Backend. Never store raw IPs or personal data beyond the message a visitor chooses to send.
+1. **Content:** every fact comes from `src/content/site.ts` and `src/content/project-stories.ts`. Same truth rules as §0. The page and the 3D panels are the same articles; never write a second copy for the world.
+2. **Blood first:** flight, routes, camera, discovery, machines, light paths and both pages are Blood (`blood/`). TypeScript in `game/src` only draws, reads input and plays sound. Do not move rules into TypeScript.
+3. **Build:** after changing anything in `blood/`, `game/` or the content, run `node blood/build.mjs` and commit `public/b` with `blood/stamp.json`. Vercel has no Blood toolchain; `src/lib/blood-build.test.ts` fails when the output is stale.
+4. **Look:** realistic light and materials, lit by the disc, colour from matter. No purple or blue neon, no bare primitives, little on screen. New assets need a licence entry in `docs/assets.md`.
+5. **Without 3D:** the whole portfolio must read, link and print with scripts off, on software graphics and with reduced motion.
+6. **Performance:** script loaded with the page ≤ 180 kB (in practice a few kB); the world downloads only on demand. Measure, never estimate.
+7. **Devices:** 375×812, 402×874, 768×1024, 1280×800, 1440×900 and 1920×1080, no horizontal scroll, touch controls, safe areas.
+8. **Sound:** synthesised, off until switched on.
+9. **PWA:** bump `VERSION` in `public/sw.js` when its caching rules change.
+10. **Backend:** `api/contact` and `api/presence` answer only when Redis is configured (`src/lib/redis.ts`); no page uses them at present. Never store raw IPs or personal data beyond a message a visitor chooses to send.
 
 ---
 
@@ -127,7 +129,7 @@ A system design course (zero → advanced) lives at `/learn`. It teaches general
 1. **Only through the skill:** all course work (initialize, curriculum, next chapter, chapter audit) goes through `.claude/skills/system-design-educator` (`/system-design-educator [init | curriculum | next | chapter <id> | audit <id>]`), coherent batches when requested; follow the skill’s compact production workflow.
 2. **State:** `docs/system-design/COURSE_STATE.md` (where it is, what's next) and `docs/system-design/CURRICULUM.md` (learning graph; the only place chapter status lives). Read them first, update them last.
 3. **Truth:** every technical claim traces to a recorded source (primary first) with honest `via: read | search`; example numbers are labelled assumptions; simulations are labelled teaching models and every number they show comes from tested model state.
-4. **Look and performance:** the drawing-set language of `/` (monochrome; states by line/fill + text, never colour), independent course and portfolio light/dark/system themes and readable sentence-case type, WCAG 2.2 AA, reduced motion, and `/` must stay unaffected; budgets are set in mode A and recorded in `COURSE_STATE.md`.
+4. **Look and performance:** a drawing-set language (monochrome; states by line/fill + text, never colour), independent course and portfolio light/dark/system themes and readable sentence-case type, WCAG 2.2 AA, reduced motion, and `/` must stay unaffected; budgets are set in mode A and recorded in `COURSE_STATE.md`.
 
 ## Owner update — 2026-10-29
 

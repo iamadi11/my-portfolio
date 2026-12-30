@@ -5,10 +5,10 @@ import { Arimo } from 'next/font/google';
 
 import { SITE } from '@/content/site';
 import { PORTFOLIO_APPEARANCE_BOOTSTRAP } from '@/lib/appearance';
+import { GOOGLE_SITE_VERIFICATION, keywords, structuredData } from '@/lib/seo';
 import { getSiteOrigin, siteDescription } from '@/lib/site';
 
 import './globals.css';
-import './print.css';
 
 /** Plain caps lettering of a technical drawing (Arimo, metric-compatible with Helvetica/Arial). */
 const arimo = Arimo({
@@ -17,82 +17,14 @@ const arimo = Arimo({
     weight: ['400', '700'],
 });
 
-/** Every skill the site lists (SITE.practice.skills), one entry each, as written there. */
-const knowsAbout = [
-    ...new Set((SITE.practice.skills ?? []).flatMap((s) => s.items.split(', ').map((i) => i.trim()))),
-];
-
-/** Search terms from SITE facts only: name, role, place, employers and the stack's headline skills. */
-const keywords = [
-    ...new Set([
-        SITE.profile.name,
-        SITE.profile.role,
-        SITE.profile.location.split(', ')[0],
-        ...SITE.practice.experience.map((r) => r.org),
-        ...knowsAbout.slice(0, 12),
-    ]),
-];
-
 /** Same origin as `sitemap.xml` / `robots.txt` (`@/lib/site`). */
 const siteUrl = getSiteOrigin();
 
 /** Same resume-backed tagline as About + SOURCE_OF_TRUTH.md (search / OG / Twitter). */
 const defaultDescription = siteDescription();
 
-/** GitHub profile image (https://github.com/iamadi11) — used for link previews without shipping a separate asset. */
-const openGraphImage = 'https://avatars.githubusercontent.com/u/34628188?v=4&s=512';
-
 /** Google Search Console HTML tag; set `NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION` in Vercel to override. */
-const googleSiteVerification =
-    process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION ?? 'eM2svU8p9XvFqeLLYk0a__eoFh452FmBXepRgsVef9g';
-
-/**
- * Single @graph: linked Person / org / site / home WebPage (resume-backed).
- * Note: Google Rich Results Test lists only a subset of types (FAQ, JobPosting, etc.);
- * Person/WebSite are still valid for general understanding. Omit route-specific WebPage here so
- * other routes (the 404 page, /llms.txt, etc.) are not all labeled as the home URL in the same graph.
- */
-const structuredDataJsonLd = {
-    '@context': 'https://schema.org',
-    '@graph': [
-        {
-            '@type': 'Person',
-            '@id': `${siteUrl}#person`,
-            name: 'Aditya Raj',
-            url: siteUrl,
-            image: openGraphImage,
-            jobTitle: 'Senior Software Development Engineer',
-            email: 'adityaraj92.20@gmail.com',
-            telephone: '+917257807070',
-            /** Portfolio + public profiles (SOURCE_OF_TRUTH.md) — helps crawlers link entities. */
-            sameAs: [siteUrl, 'https://github.com/iamadi11', 'https://www.linkedin.com/in/adityaraj11/'],
-            address: {
-                '@type': 'PostalAddress',
-                addressLocality: 'Bengaluru',
-                addressRegion: 'Karnataka',
-                addressCountry: 'IN',
-            },
-            worksFor: { '@type': 'Organization', name: 'Amby Tech', url: 'https://ambytech.com/' },
-            alumniOf: { '@id': `${siteUrl}#education-iiit` },
-            knowsAbout,
-        },
-        {
-            '@type': 'EducationalOrganization',
-            '@id': `${siteUrl}#education-iiit`,
-            name: 'IIIT Lucknow',
-        },
-        {
-            '@type': 'WebSite',
-            '@id': `${siteUrl}#website`,
-            name: 'Aditya Raj',
-            url: siteUrl,
-            description: defaultDescription,
-            inLanguage: 'en-IN',
-            publisher: { '@id': `${siteUrl}#person` },
-            mainEntity: { '@id': `${siteUrl}#person` },
-        },
-    ],
-} as const;
+const googleSiteVerification = process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION ?? GOOGLE_SITE_VERIFICATION;
 
 /** Both themes are supported. CSS and the before-paint preference script choose the actual appearance. */
 export const viewport: Viewport = {
@@ -112,7 +44,7 @@ export const metadata: Metadata = {
     authors: [{ name: 'Aditya Raj', url: siteUrl }],
     creator: 'Aditya Raj',
     /** Resume-backed terms for search / discovery (subset of SOURCE_OF_TRUTH.md). */
-    keywords,
+    keywords: keywords(SITE),
     alternates: {
         canonical: '/',
     },
@@ -178,7 +110,7 @@ export default function RootLayout({
                 </a>
                 <script
                     type="application/ld+json"
-                    dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredDataJsonLd) }}
+                    dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData(SITE, siteUrl)) }}
                 />
                 {children}
             </body>

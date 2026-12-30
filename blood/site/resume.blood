@@ -1,0 +1,61 @@
+/// One-page résumé, printable, from the same content as the home page. No scripts beyond the theme.
+namespace site.resume
+
+priv fn row(r: site.content.Role, mut v: web.View<()>) {
+    v.el("article", class: "cv-row") { v =>
+        v.h3 { v => v.text("${r.role}, ${r.org}") }
+        v.p(class: "cv-when") { v => v.text(if r.location.is_empty() { r.period.clone() } else { "${r.period}, ${r.location}" }) }
+        if !r.highlights.is_empty() {
+            v.ul { v => for h in r.highlights { v.li { v => v.text(h) } } }
+        }
+        if !r.stack.is_empty() { v.p(class: "cv-stack") { v => v.text(r.stack) } }
+    }
+}
+
+pub fn draw(c: site.content.Content, mut v: web.View<()>) {
+    v.main(class: "cv") { v =>
+        v.p(class: "cv-back") { v => v.link("/") { v => v.text("← Portfolio") } }
+        v.header { v =>
+            v.h1 { v => v.text(c.name) }
+            v.p { v => v.text("${c.role}. ${c.location}.") }
+            v.ul(class: "cv-contact") { v =>
+                v.li { v => v.link("mailto:${c.email}") { v => v.text(c.email) } }
+                v.li { v => v.link(c.phone.href) { v => v.text(c.phone.label) } }
+                for l in c.links {
+                    v.li { v => v.link(l.href) { v => v.text(l.href.replace("https://", "").replace("www.", "")) } }
+                }
+            }
+            v.p { v => v.text(c.statement) }
+        }
+        v.section { v =>
+            v.h2 { v => v.text("Experience") }
+            for r in c.experience { row(r, mut v) }
+        }
+        v.section { v =>
+            v.h2 { v => v.text("Projects") }
+            v.ul(class: "cv-projects") { v =>
+                for p in c.projects {
+                    v.li { v =>
+                        v.link(p.links[0].href) { v => v.text(p.title) }
+                        v.text(". ${p.summary}")
+                    }
+                }
+            }
+        }
+        v.section { v =>
+            v.h2 { v => v.text("Skills") }
+            v.el("dl", class: "cv-skills") { v =>
+                for g in c.skills {
+                    v.div { v =>
+                        v.el("dt") { v => v.text(g.group) }
+                        v.el("dd") { v => v.text(g.items) }
+                    }
+                }
+            }
+        }
+        v.section { v =>
+            v.h2 { v => v.text("Education") }
+            for r in c.education { row(r, mut v) }
+        }
+    }
+}

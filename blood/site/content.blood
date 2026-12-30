@@ -1,0 +1,78 @@
+/// The canonical content (`src/content/site.ts`), exported to JSON by `blood/build.mjs`.
+namespace site.content
+
+@derive(std.Json, Eq, Show)
+pub struct Link { pub label: str, pub href: str }
+
+@derive(std.Json, Eq, Show)
+pub struct Project {
+    pub id: str
+    pub title: str
+    pub summary: str
+    pub stack: Vec<str>
+    pub links: Vec<Link>
+    pub problem: str
+    pub decision: str
+    pub boundary: str
+    pub source: str
+}
+
+@derive(std.Json, Eq, Show)
+pub struct Role {
+    pub org: str
+    pub role: str
+    pub period: str
+    pub location: str
+    pub stack: str
+    pub highlights: Vec<str>
+}
+
+@derive(std.Json, Eq, Show)
+pub struct SkillGroup { pub group: str, pub items: str }
+
+@derive(std.Json, Eq, Show)
+pub struct Content {
+    pub origin: str
+    pub name: str
+    pub role: str
+    pub statement: str
+    pub location: str
+    pub status: str
+    pub email: str
+    pub phone: Link
+    pub links: Vec<Link>
+    pub projects: Vec<Project>
+    pub skills: Vec<SkillGroup>
+    pub experience: Vec<Role>
+    pub education: Vec<Role>
+    /// Static pre-paint script that applies a saved light or dark choice.
+    pub appearance: str
+    pub google_verification: str
+    pub description: str
+    pub keywords: str
+    pub structured_data: str
+    /// Published addresses of the page script and the two poster pictures.
+    pub script: str
+    pub poster_wide: str
+    pub poster_tall: str
+}
+
+/// `Tata 1mg` -> `tata-1mg`: the same ids `game/world.json` gives its places.
+pub fn slug(s: str) -> str {
+    let out = std.bytes.Bytes.new()
+    let gap = false
+    for i in 0..s.len() {
+        let b = web.to_lower_ascii(s.byte(i))
+        if (b >= 'a' && b <= 'z') || (b >= '0' && b <= '9') {
+            if gap && out.len() > 0 { out.push_byte('-') }
+            out.push_byte(b)
+            gap = false
+        } else { gap = true }
+    }
+    std.text.from_utf8_lossy(out.view_of())
+}
+
+test "slugs match the ids in the world map" {
+    assert slug("Backend & Infra") == "backend-infra"
+    assert slug("Tata 1mg") == "tata-1mg"
+}

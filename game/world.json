@@ -1,0 +1,326 @@
+{
+    "comment": "Metres. The black hole is at 0,0,0 and one Schwarzschild radius is `rs`. y is up, out of the disc. A site stands at angle `az` (degrees from south, towards east), `r` metres out and `y` up. A visitor stops `dist` metres from it, `turn` degrees round from the side the hole lights, `lift` metres up, looking `aim` metres to the right of it. Shared by the Blood simulation (blood/layout.mjs) and the renderer.",
+    "rs": 100,
+    "disc": [2.7, 11.5],
+    "start": {
+        "at": [90, 215, 2130],
+        "look": [0, 150, 1700]
+    },
+    "places": [
+        {
+            "id": "profile",
+            "zone": "hub",
+            "label": "Aditya Raj",
+            "action": "Read the chart",
+            "az": 0,
+            "r": 1750,
+            "y": 170,
+            "solid": 0,
+            "eye": [-5.5, 1.2, 9.5],
+            "look": [2.5, -0.2, -6]
+        },
+        {
+            "id": "job-amby-tech",
+            "zone": "career",
+            "label": "Amby Tech",
+            "action": "Read",
+            "az": -17,
+            "r": 1950,
+            "y": 120,
+            "solid": 34,
+            "dist": 92,
+            "turn": 140,
+            "lift": 16,
+            "aim": 25
+        },
+        {
+            "id": "job-cashfree-payments",
+            "zone": "career",
+            "label": "Cashfree Payments",
+            "action": "Change the rule",
+            "az": -33,
+            "r": 2150,
+            "y": -60,
+            "solid": 0,
+            "dist": 80,
+            "turn": 135,
+            "lift": 10,
+            "aim": 22
+        },
+        {
+            "id": "job-moresand-technologies",
+            "zone": "career",
+            "label": "Moresand Technologies",
+            "action": "Read",
+            "az": -48,
+            "r": 2050,
+            "y": 180,
+            "solid": 30,
+            "dist": 84,
+            "turn": 115,
+            "lift": 12,
+            "aim": 23
+        },
+        {
+            "id": "job-tata-1mg",
+            "zone": "career",
+            "label": "Tata 1mg",
+            "action": "Read",
+            "az": -64,
+            "r": 2300,
+            "y": 60,
+            "solid": 30,
+            "dist": 84,
+            "turn": 125,
+            "lift": 14,
+            "aim": 23
+        },
+        {
+            "id": "job-o9-solutions",
+            "zone": "career",
+            "label": "o9 Solutions",
+            "action": "Read",
+            "az": -79,
+            "r": 2150,
+            "y": -120,
+            "solid": 26,
+            "dist": 78,
+            "turn": 120,
+            "lift": 12,
+            "aim": 21
+        },
+        {
+            "id": "job-iiit-lucknow",
+            "zone": "career",
+            "label": "IIIT Lucknow",
+            "action": "Read",
+            "az": -96,
+            "r": 2350,
+            "y": 140,
+            "solid": 0,
+            "dist": 70,
+            "turn": 130,
+            "lift": 9,
+            "aim": 19
+        },
+        {
+            "id": "project-eidos",
+            "zone": "lab",
+            "label": "Eidos",
+            "action": "Cut or join the line",
+            "az": 19,
+            "r": 1950,
+            "y": 100,
+            "solid": 0,
+            "dist": 60,
+            "turn": 140,
+            "lift": 9,
+            "aim": 17
+        },
+        {
+            "id": "project-mcp-ui",
+            "zone": "lab",
+            "label": "MCP UI studio",
+            "action": "Publish a version",
+            "az": 32,
+            "r": 2080,
+            "y": 190,
+            "solid": 14,
+            "dist": 50,
+            "turn": 130,
+            "lift": 8,
+            "aim": 14
+        },
+        {
+            "id": "project-spatial",
+            "zone": "lab",
+            "label": "Spatial",
+            "action": "Overload a frame",
+            "az": 45,
+            "r": 1980,
+            "y": 60,
+            "solid": 0,
+            "dist": 52,
+            "turn": 140,
+            "lift": 8,
+            "aim": 14
+        },
+        {
+            "id": "project-sidecar",
+            "zone": "lab",
+            "label": "Sidecar",
+            "action": "Load the picture again",
+            "az": 58,
+            "r": 2150,
+            "y": 150,
+            "solid": 14,
+            "dist": 50,
+            "turn": 110,
+            "lift": 6,
+            "aim": 14
+        },
+        {
+            "id": "project-video-light-sync",
+            "zone": "lab",
+            "label": "Video Light Sync",
+            "action": "Change the picture",
+            "az": 72,
+            "r": 2050,
+            "y": 40,
+            "solid": 14,
+            "dist": 50,
+            "turn": 125,
+            "lift": 7,
+            "aim": 14
+        },
+        {
+            "id": "skills-languages",
+            "zone": "archive",
+            "label": "Languages",
+            "action": "Open the core",
+            "at": [300, 560, 1236],
+            "solid": 4,
+            "eye": [-3.5, 2.5, 17],
+            "look": [4.2, -0.5, 0]
+        },
+        {
+            "id": "skills-frontend",
+            "zone": "archive",
+            "label": "Frontend",
+            "action": "Open the core",
+            "at": [315, 560, 1233],
+            "solid": 4,
+            "eye": [-3.5, 2.5, 17],
+            "look": [4.2, -0.5, 0]
+        },
+        {
+            "id": "skills-performance",
+            "zone": "archive",
+            "label": "Performance",
+            "action": "Open the core",
+            "at": [330, 560, 1230],
+            "solid": 4,
+            "eye": [-3.5, 2.5, 17],
+            "look": [4.2, -0.5, 0]
+        },
+        {
+            "id": "skills-backend-infra",
+            "zone": "archive",
+            "label": "Backend & Infra",
+            "action": "Open the core",
+            "at": [345, 560, 1233],
+            "solid": 4,
+            "eye": [-3.5, 2.5, 17],
+            "look": [4.2, -0.5, 0]
+        },
+        {
+            "id": "skills-testing-tooling",
+            "zone": "archive",
+            "label": "Testing & Tooling",
+            "action": "Open the core",
+            "at": [360, 560, 1236],
+            "solid": 4,
+            "eye": [-3.5, 2.5, 17],
+            "look": [4.2, -0.5, 0]
+        },
+        {
+            "id": "contact",
+            "zone": "contact",
+            "label": "Contact",
+            "action": "Send a signal",
+            "az": 8,
+            "r": 2900,
+            "y": 420,
+            "solid": 20,
+            "dist": 76,
+            "turn": 150,
+            "lift": -6,
+            "aim": 21
+        }
+    ],
+    "zones": [
+        {
+            "id": "hub",
+            "label": "Arrival",
+            "at": [90, 215, 2130],
+            "look": [0, 150, 1700]
+        },
+        {
+            "id": "career",
+            "label": "Career",
+            "place": "job-amby-tech",
+            "back": 2.6
+        },
+        {
+            "id": "lab",
+            "label": "Projects",
+            "place": "project-eidos",
+            "back": 2.8
+        },
+        {
+            "id": "archive",
+            "label": "Toolkit",
+            "at": [300, 590, 1330],
+            "look": [335, 556, 1225]
+        },
+        {
+            "id": "contact",
+            "label": "Contact",
+            "place": "contact",
+            "back": 2.2
+        }
+    ],
+    "worlds": [
+        {
+            "id": "giant",
+            "near": "job-cashfree-payments",
+            "at": [-620, -190, -160],
+            "radius": 330
+        },
+        {
+            "id": "desert",
+            "near": "job-moresand-technologies",
+            "at": [-420, -250, 210],
+            "radius": 260
+        },
+        {
+            "id": "ice",
+            "near": "job-tata-1mg",
+            "at": [-300, -150, -330],
+            "radius": 190
+        },
+        {
+            "id": "moon",
+            "near": "job-iiit-lucknow",
+            "at": [0, -206, 0],
+            "radius": 200
+        }
+    ],
+    "boxes": [
+        {
+            "comment": "Observation deck: floor, roof, left and right walls, window. x,y,z centre then size, relative to the hub.",
+            "at": [0, -4.6, 0],
+            "size": [34, 1, 26]
+        },
+        {
+            "at": [0, 6.4, 0],
+            "size": [34, 1, 26]
+        },
+        {
+            "at": [-16.6, 1, 0],
+            "size": [1, 12, 26]
+        },
+        {
+            "at": [16.6, 1, 0],
+            "size": [1, 12, 26]
+        },
+        {
+            "at": [0, 1, -12.6],
+            "size": [34, 12, 1]
+        },
+        {
+            "at": [0, -2.4, -5],
+            "size": [5, 3.4, 5]
+        }
+    ]
+}

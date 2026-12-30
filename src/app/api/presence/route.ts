@@ -1,8 +1,7 @@
-import { SHEETS } from '@/components/blueprint/sheets';
 import { redis, redisConfigured } from '@/lib/redis';
 
 /**
- * Live readers: each open tab reports its random session id and the sheet in view every ~25 s; a reader counts as
+ * Live readers: each open tab reports its random session id and the section in view every ~25 s; a reader counts as
  * present for 60 s after its last report. One Redis sorted set per sheet plus one for the page, scored by time.
  * Nothing personal is stored (the id is random per tab, made in sessionStorage); no IPs.
  *
@@ -18,7 +17,7 @@ export const dynamic = 'force-dynamic';
 
 const TTL = 60_000;
 const SID = /^[a-f0-9]{16,32}$/;
-const IDS: string[] = SHEETS.map((s) => s.id);
+const IDS: string[] = ['top', 'profile', 'experience', 'projects', 'toolkit', 'contact'];
 const ALL = 'pr:all';
 const key = (id: string): string => `pr:${id}`;
 

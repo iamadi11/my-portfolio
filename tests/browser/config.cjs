@@ -29,4 +29,11 @@ function pageErrors(page) {
     return errors;
 }
 
-module.exports = { BASE, OUT, AXE, SIZES, pageErrors };
+/** Playwright's own Chromium when it is installed, else the Mac's Chrome; PORTFOLIO_CHROME overrides both. */
+const CHROME = [
+    process.env.PORTFOLIO_CHROME,
+    require('playwright').chromium.executablePath(),
+    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+].find((p) => p && fs.existsSync(p));
+
+module.exports = { BASE, CHROME, OUT, AXE, SIZES, pageErrors };

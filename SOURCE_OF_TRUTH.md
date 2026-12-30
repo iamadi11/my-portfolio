@@ -33,14 +33,14 @@
 
 ## Required sections (this repo)
 
-`/` is one page, a drawing set of six sheets (see `docs/blueprint.md`):
+`/` is one page (see `docs/world.md`), also open as a space exploration game holding the same articles:
 
-1. Title block: identity, statement, primary CTA to email / GitHub / LinkedIn
-2. Measured results: `practice.impact`
-3. Assemblies: projects, **only** repos or work with a real GitHub URL (or resume-cited deliverable)
-4. Revision history: work history (resume-aligned) and education
-5. Variables: skills that are resume-backed and/or GitHub-evidenced
-6. Contact: resume email, phone, LinkedIn, GitHub
+1. Opening: name, role, statement, ways to enter, read or make contact
+2. Profile
+3. Experience: work history (resume-aligned) and education
+4. Projects: **only** repos or work with a real GitHub URL (or resume-cited deliverable)
+5. Toolkit: skills that are resume-backed and/or GitHub-evidenced, without ratings
+6. Contact: resume email, phone, LinkedIn, GitHub, résumé
 
 ---
 
@@ -71,41 +71,36 @@
 
 ```
 my-portfolio/
+├── blood/                        # Blood: simulation (game), pages (site), build.mjs
+├── game/                         # 3D renderer (src), world.json, Blender scripts, licensed assets
+├── public/b/                     # Built home page, résumé and hashed assets (generated, committed)
 ├── src/
-│   ├── app/
-│   │   ├── page.tsx              # / : the drawing set (see docs/blueprint.md)
-│   │   ├── layout.tsx            # Root layout: metadata, JSON-LD, Arimo font, `.js` flag
-│   │   ├── manifest.ts           # PWA manifest
-│   │   ├── opengraph-image.tsx, robots.ts, sitemap.ts, llms.txt/route.ts
-│   │   └── error.tsx, not-found.tsx, globals.css (tokens + drawing classes)
-│   ├── content/
-│   │   ├── site.ts               # SITE: every fact on the site (canonical)
-│   │   └── types.ts              # SiteContent types + SAMPLE
-│   ├── components/blueprint/     # pen.tsx, scene.tsx, drive.ts, Driver.tsx, sheets.ts, sections/*
-│   └── lib/                      # site origin helpers
-├── public/                       # icons, sw.js (offline)
-├── docs/blueprint.md             # Spec for /
+│   ├── app/                      # Next.js: /learn, API routes, sitemap, robots, manifest, llms.txt
+│   ├── content/                  # site.ts (canonical facts), project-stories.ts, types.ts
+│   └── lib/                      # origin, SEO, theme, course helpers
+├── docs/world.md                 # Architecture of /
 ├── SOURCE_OF_TRUTH.md            # This file
 └── CLAUDE.md                     # AI rules
 ```
 
 ## Portfolio project tech stack
 
-| Layer      | Technology                                                      |
-| ---------- | --------------------------------------------------------------- |
-| Framework  | Next.js 15 (App Router)                                         |
-| UI library | React 19                                                        |
-| Language   | TypeScript 5 (strict)                                           |
-| Styling    | Tailwind CSS 3 + one plain CSS file per sheet                   |
-| Drawing    | Server-rendered SVG (`blueprint/pen.tsx`)                       |
-| Type       | Arimo (caps lettering)                                          |
-| Animation  | `blueprint/drive.ts`: scroll → scene time, no animation library |
-| PWA        | `manifest.ts` + `public/sw.js`                                  |
-| Utility    | clsx                                                            |
-| Linting    | ESLint 9 + eslint-config-next + eslint-plugin-prettier          |
-| Formatting | Prettier 3 with prettier-plugin-tailwindcss                     |
-| Git hooks  | commitlint + commitizen + husky + lint-staged                   |
-| Deployment | Vercel                                                          |
+| Layer      | Technology                                             |
+| ---------- | ------------------------------------------------------ |
+| Framework  | Next.js 15 (App Router)                                |
+| UI library | React 19                                               |
+| Language   | TypeScript 5 (strict)                                  |
+| Styling    | Plain CSS on `/`; Tailwind CSS 3 on `/learn`           |
+| Home       | Blood 0.0.26 (HTML pages and WebAssembly simulation)   |
+| 3D         | Three.js 0.188 (WebGL2), models and light from Blender |
+| Type       | Archivo on `/`; Arimo on `/learn`                      |
+| Animation  | Blood simulation on `/`; GSAP on `/learn`              |
+| PWA        | `manifest.ts` + `public/sw.js`                         |
+| Utility    | clsx                                                   |
+| Linting    | ESLint 9 + eslint-config-next + eslint-plugin-prettier |
+| Formatting | Prettier 3 with prettier-plugin-tailwindcss            |
+| Git hooks  | commitlint + commitizen + husky + lint-staged          |
+| Deployment | Vercel                                                 |
 
 ---
 
@@ -174,7 +169,7 @@ Role-level bullets now come from the LinkedIn export (`Profile.pdf`, 2026-10-17)
 
 ## Home (/)
 
-`/` is a drawing set (see `docs/blueprint.md`); `/about`, `/tech-stack`, `/contact` and `/v2` redirect to its sheets. Content rules above apply unchanged: every fact on `/` comes from `src/content/site.ts`, and drawing labels only restate it (each project's layers cite the phrase of its summary they come from).
+`/` is rendered from `src/content/site.ts` and `src/content/project-stories.ts` by Blood (see `docs/world.md`); `/about`, `/tech-stack`, `/contact` and `/v2` redirect to it. Lettering and machines in the 3D world only restate those files.
 
 ---
 

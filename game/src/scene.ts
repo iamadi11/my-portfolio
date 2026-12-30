@@ -1,0 +1,185 @@
+/** Draws the frames the Blood simulation returns. */
+import {
+    CubeCamera,
+    DirectionalLight,
+    HalfFloatType,
+    MathUtils,
+    Mesh,
+    MeshBasicMaterial,
+    PCFShadowMap,
+    PerspectiveCamera,
+    PMREMGenerator,
+    Scene,
+    SphereGeometry,
+    Vector3,
+    WebGLCubeRenderTarget,
+    WebGLRenderer,
+    type WebGLRenderTarget,
+} from 'three';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+
+import { createHole } from './hole';
+import { noiseTexture } from './noise';
+import { createPost } from './post';
+import { F, rs, type Sim } from './sim';
+import { createSites } from './sites';
+import { textureLoader, type Tier, type Url } from './textures';
+import { CLUSTER, createWorlds } from './worlds';
+
+const EXPOSURE = 1.05;
+/** Half the width of the ground the shadow map covers, metres. */
+const REACH = 62;
+
+export async function createScene(
+    canvas: HTMLCanvasElement,
+    sim: Sim,
+    tier: Tier,
+    url: Url,
+    progress: (done: number) => void
+) {
+    const renderer = new WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+    renderer.shadowMap.enabled = tier !== 'low';
+    renderer.shadowMap.type = PCFShadowMap;
+    renderer.info.autoReset = false;
+    const post = createPost(renderer, { high: 4, balanced: 4, low: 0 }[tier]);
+
+    const scene = new Scene();
+    const camera = new PerspectiveCamera(50, 1, 0.3, 9000);
+    const load = textureLoader(renderer, url);
+    const gltf = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+    let done = 0;
+    const step = <T>(p: Promise<T>) => p.then((v) => (progress(++done / 3), v));
+    const [sky, worlds, sites] = await Promise.all([
+        step(load(tier === 'high' ? 'heavens.webp' : 'heavens_2k.webp', { tile: true })),
+        step(createWorlds(sim, tier, load)),
+        step(createSites(tier, load, gltf, url)),
+    ]);
+
+    const hole = createHole(sky, noiseTexture());
+    // Nothing behind the hole shows through it.
+    const shadow = new Mesh(
+        new SphereGeometry(rs * 2.4, 32, 24),
+        new MeshBasicMaterial({ colorWrite: false })
+    );
+    scene.add(hole.mesh, shadow, worlds.group, sites.group);
+
+    const disc = new DirectionalLight('#ffc489', 5);
+    disc.castShadow = tier !== 'low';
+    disc.shadow.mapSize.setScalar(tier === 'high' ? 2048 : 1024);
+    disc.shadow.bias = -0.0016;
+    disc.shadow.normalBias = 0.35;
+    disc.shadow.radius = 3;
+    Object.assign(disc.shadow.camera, {
+        left: -REACH,
+        right: REACH,
+        top: REACH,
+        bottom: -REACH,
+        near: 1,
+        far: 420,
+    });
+    const cluster = new DirectionalLight('#b9cfff', 1.9);
+    cluster.position.copy(CLUSTER);
+    // The visitor's own floodlights, off to one side so shapes keep their shading.
+    const flood = new DirectionalLight('#fff1e0', 0);
+    scene.add(disc, disc.target, cluster, flood, flood.target);
+
+    // Metal needs something to reflect: the real sky and hole, seen from where the visitor is.
+    const cube = new WebGLCubeRenderTarget(tier === 'high' ? 256 : 128, { type: HalfFloatType });
+    const around = new CubeCamera(1, 10, cube);
+    const heavens = new Scene();
+    const pmrem = new PMREMGenerator(renderer);
+    const seen = new Vector3(Infinity, 0, 0);
+    let light: WebGLRenderTarget | null = null;
+    function reflect() {
+        seen.copy(eye);
+        heavens.add(hole.mesh);
+        around.update(renderer, heavens);
+        const next = pmrem.fromCubemap(cube.texture);
+        scene.environment = next.texture;
+        light?.dispose();
+        light = next;
+        scene.add(hole.mesh);
+    }
+    scene.environmentIntensity = 2.6;
+
+    const eye = new Vector3();
+    const look = new Vector3();
+    const small = new Vector3();
+    let [width, height] = [0, 0];
+    let scale = 0;
+
+    function draw(f: Float32Array, dt: number) {
+        eye.set(f[F.eyeX], f[F.eyeY], f[F.eyeZ]);
+        look.set(f[F.fwdX], f[F.fwdY], f[F.fwdZ]);
+        camera.position.copy(eye);
+        camera.up.set(f[F.upX], f[F.upY], f[F.upZ]);
+        camera.lookAt(small.copy(eye).add(look));
+        const fov = MathUtils.radToDeg(f[F.fov]);
+        if (Math.abs(camera.fov - fov) > 0.001) {
+            camera.fov = fov;
+            camera.updateProjectionMatrix();
+        }
+        camera.updateMatrixWorld();
+        hole.update(small.copy(eye).divideScalar(rs), f[F.clock], sim.trace);
+        worlds.update(eye, f[F.clock], dt);
+        sites.update(f, eye);
+
+        disc.intensity = 5.2 * f[F.light];
+        // The shadow box travels with the visitor, in whole steps so its edges do not crawl.
+        disc.target.position
+            .copy(eye)
+            .addScaledVector(look, REACH * 0.85)
+            .divideScalar(4)
+            .round()
+            .multiplyScalar(4);
+        disc.position
+            .copy(disc.target.position)
+            .addScaledVector(small.copy(disc.target.position).normalize(), -200);
+        flood.target.position.copy(eye).add(look);
+        flood.position
+            .copy(eye)
+            .addScaledVector(small.set(-look.z, 0, look.x).normalize(), -0.75)
+            .addScaledVector(camera.up, 0.6);
+        flood.intensity = sites.indoors(eye) ? 0 : 1.5;
+        if (f[F.rush] < 0.4 && eye.distanceTo(seen) > 260) reflect();
+
+        renderer.info.reset();
+        post.uniforms.exposure.value = EXPOSURE;
+        post.uniforms.time.value = f[F.clock];
+        post.uniforms.rush.value = f[F.rush];
+        post.render(scene, camera);
+    }
+
+    /** Vertical view angle for a shape of screen, radians. */
+    const fov = (aspect: number) => MathUtils.degToRad(aspect < 1 ? 66 : 50);
+    const cap = { high: 1.5, balanced: 1.25, low: 1 }[tier];
+    function resize(w: number, h: number, quality: number) {
+        const ratio = Math.min(devicePixelRatio, cap);
+        if (width !== w || height !== h) {
+            [width, height] = [w, h];
+            renderer.setPixelRatio(ratio);
+            renderer.setSize(w, h, false);
+            camera.aspect = w / h;
+            camera.updateProjectionMatrix();
+            scale = 0;
+        }
+        // Slow devices draw fewer pixels and stretch them; the page canvas itself never changes size.
+        if (Math.abs(scale - quality) > 0.01) {
+            scale = quality;
+            post.resize(Math.round(w * ratio * quality), Math.round(h * ratio * quality));
+        }
+    }
+
+    await renderer.compileAsync(scene, camera);
+    return {
+        draw,
+        resize,
+        fov,
+        info: renderer.info,
+        /** Fetches full detail, once the world can already be flown through. */
+        refine: () => sites.detail?.(),
+        dispose: () => renderer.dispose(),
+    };
+}
+export type GameScene = Awaited<ReturnType<typeof createScene>>;

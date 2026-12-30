@@ -1,0 +1,119 @@
+/// The Eidos machine: a parcel line you can cut. It follows the contract the project documents:
+/// a write keeps its key until a reply is recorded, and the server ignores a key it has already applied.
+namespace game.queue
+
+pub const LIMIT: u64 = 6
+/// Belt half-length, metres. The joint is at 0.
+pub const END: f32 = 2.7
+const SPEED: f32 = 2.1
+const RELEASE_GAP: f32 = 0.45
+const WRITE_GAP: f32 = 1.5
+
+@derive(Copy)
+pub struct Parcel {
+    pub key: u32
+    pub x: f32
+    pub moving: bool
+    /// The server already has this key; only the reply went missing.
+    pub known: bool
+}
+
+pub struct Line {
+    pub cut: bool = false
+    pub parcels: Vec<Parcel> = []
+    pub written: u32 = 0
+    pub applied: u32 = 0
+    pub ignored: u32 = 0
+    since_write: f32 = 0.0
+    since_release: f32 = 0.0
+}
+
+pub fn waiting(l: Line) -> u64 {
+    let n: u64 = 0
+    for i in 0..l.parcels.len() { if !l.parcels[i].moving { n += 1 } }
+    n
+}
+
+/// Parcels with no recorded reply. One that was past the joint at a cut is counted through its waiting copy.
+priv fn write(mut l: Line) {
+    if l.parcels.len() >= LIMIT { return }
+    l.written += 1
+    l.parcels.push(Parcel { key: l.written, x: -END, moving: !l.cut, known: false })
+}
+
+pub fn flip(mut l: Line) {
+    l.cut = !l.cut
+    l.since_release = RELEASE_GAP
+    if !l.cut { return }
+    for i in 0..l.parcels.len() {
+        if !l.parcels[i].moving { continue }
+        if l.parcels[i].x >= 0.0 && !l.parcels[i].known {
+            // It reaches the server, but the reply cannot come back.
+            l.applied += 1
+            l.parcels[i].known = true
+        }
+        l.parcels[i].moving = false
+    }
+}
+
+pub fn step(mut l: Line, dt: f32) {
+    l.since_write += dt
+    l.since_release += dt
+    if l.since_write >= WRITE_GAP {
+        l.since_write = 0.0
+        write(mut l)
+    }
+    if !l.cut && l.since_release >= RELEASE_GAP {
+        for i in 0..l.parcels.len() {
+            if !l.parcels[i].moving {
+                l.parcels[i].moving = true
+                l.since_release = 0.0
+                break
+            }
+        }
+    }
+    let i: u64 = 0
+    let slot: u64 = 0
+    while i < l.parcels.len() {
+        if l.parcels[i].moving {
+            l.parcels[i].x += SPEED * dt
+            if l.parcels[i].x >= END {
+                if l.parcels[i].known { l.ignored += 1 } else { l.applied += 1 }
+                let _ = l.parcels.remove(i) ?? return
+                continue
+            }
+        } else {
+            // Waiting parcels close up behind the joint.
+            let to = -0.5 - (slot % 3).to_f32() * 0.52
+            l.parcels[i].x += (to - l.parcels[i].x) * std.f32.min(1.0, dt * 7.0)
+            slot += 1
+        }
+        i += 1
+    }
+}
+
+test "a cut holds parcels back and joining delivers them" {
+    let l = Line {}
+    flip(mut l)
+    for _ in 0..600 { step(mut l, 0.03) }
+    assert waiting(l) == LIMIT && l.applied == 0
+    flip(mut l)
+    for _ in 0..40 { step(mut l, 0.03) }
+    assert waiting(l) < LIMIT
+}
+
+/// Any pattern of cuts: every key is applied exactly once, however often its reply is lost.
+test "no write is lost or doubled" (seed: u64, mut random: std.Tape) {
+    let l = Line {}
+    for _ in 0..random.pick(400) {
+        if random.pick(12) == 0 { flip(mut l) }
+        step(mut l, 0.05)
+    }
+    if l.cut { flip(mut l) }
+    for _ in 0..500 {
+        l.since_write = 0.0
+        step(mut l, 0.05)
+    }
+    assert l.parcels.is_empty()
+    assert l.applied == l.written
+}

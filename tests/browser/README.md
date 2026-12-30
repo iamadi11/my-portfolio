@@ -1,4 +1,4 @@
-# Browser tests for /learn
+# Browser tests
 
 Plain Node scripts that drive Chromium with the [Playwright](https://playwright.dev) library and scan pages with
 [axe-core](https://github.com/dequelabs/axe-core). Both are exact-pinned devDependencies (`playwright` 1.63.0,
@@ -27,6 +27,7 @@ To test another server: `LEARN_BASE_URL=https://example.test npm run test:browse
 
 | File                | Covers                                                                                                                                                                                                                                                                                                                                                                         |
 | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `portfolio.cjs`     | `/` and `/resume` at six sizes in both themes (axe, overflow, console), scripts off, then the 3D world in installed Chrome: entering, flying, menu, panels, an instrument, Escape, Back, touch. Prints frame times. `node tests/browser/portfolio.cjs desktop` runs one part                                                                                                   |
 | `web-request.cjs`   | Chapter 1: six viewports (no horizontal scroll, no console errors), axe WCAG 2.0/2.1/2.2 A and AA at 375 and 1280 px with answers open, keyboard-only use of every control, focus kept on controls that become `aria-disabled`, recall gating and predict-then-run (answer absent before Run), live-region and step announcements, reduced motion, citation links, `/` renders |
 | `client-server.cjs` | Chapter 2: six viewports before and after a run, axe on load and after a run, answer-leak checks before Check/Skip/Run, incomplete/right/wrong feedback, keyboard-only use, announcements and stale-result clearing, cases A–C, late-case event order and drawing, label geometry, citation numbering, reduced motion, `/learn` and chapter 1 links, sitemap, `/` renders      |
 | `js-budget.cjs`     | First-load JS ≤ 120 kB per route (CLAUDE.md §10.4), measured as compressed script bodies before the load event                                                                                                                                                                                                                                                                 |

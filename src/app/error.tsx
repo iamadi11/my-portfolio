@@ -71,7 +71,9 @@ export default function Error({ error, reset }: ErrorProps): React.JSX.Element {
         >
             <article className="w-full max-w-lg rounded-[16px] border-[1.2px] border-ink" role="alert">
                 <header className="flex items-center justify-between gap-4 border-b-[1.2px] border-ink px-6 py-4">
-                    <h1 className="text-lg font-bold uppercase tracking-[0.14em]">Sheet failed to draw</h1>
+                    <h1 className="text-lg font-bold uppercase tracking-[0.14em]">
+                        This page failed to open
+                    </h1>
                     <span className="border-[1.2px] border-ink px-2 py-0.5 text-sm font-bold tracking-[0.08em]">
                         ERR
                     </span>
@@ -81,7 +83,7 @@ export default function Error({ error, reset }: ErrorProps): React.JSX.Element {
                 </div>
                 <div className="p-6">
                     <p className="text-[15px] leading-relaxed text-ink-2">
-                        An error interrupted this page. Try drawing it again, or go back to the drawing set.
+                        An error interrupted this page. Try again, or go to the portfolio.
                     </p>
                     <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
                         <button type="button" onClick={() => reset()} className={actionClass}>

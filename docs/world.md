@@ -1,0 +1,96 @@
+# ADITYA.EXE: how `/` works
+
+## Shape
+
+```
+src/content/site.ts ─┐                    ┌─ blood/site ──► public/b/index.html, resume/index.html
+project-stories.ts  ─┴─ blood/build.mjs ──┤
+game/world.json ────────(layout.mjs)──────┼─ blood/game ──► game.wasm
+downloads ─► game/blender, *.mjs ─► assets┴─ esbuild game/src ──► home-*.js, world-*.js
+
+In the browser
+  index.html   everything, readable without scripts
+  home.js      chooses a quality tier; loads the rest when someone wants it
+  world.js     input ─► game.wasm (one step) ─► a frame of numbers ─► Three.js draws it
+                                                                └─► opens the matching article as a panel
+```
+
+Next.js serves `public/b` through rewrites and hosts `/learn`, the API routes, sitemap, robots, manifest and
+`llms.txt`.
+
+## Who does what
+
+**1. Blood** owns the game. `flight.blood`: free flight, drift, limits, banking. `trip.blood`: the opening, routes between
+places that avoid the hole, arrival framing. `game.blood`: input, focus, opening and closing places, which signals have
+been found, events, the quality governor. `machines.blood` and `queue.blood`: the state behind every exhibit. `lens.blood`:
+light paths around the hole. `rocks.blood`: asteroid shapes, placing and drift. `blood/site`: both HTML pages.
+
+**2. Three.js** draws, and decides nothing: models, materials, lights, the disc and lens shaders, bloom and tone mapping. It
+is there because Blood's web GPU layer (0.0.26) has no depth buffer, index buffers, culling or mipmaps. TypeScript also
+reads input devices, plays sound and manages focus and history, since the compiled core has no binding for those.
+
+**3. Between them** is one block of WebAssembly memory. Each frame the page writes the input, calls `game_step`, and reads a
+flat array of numbers: camera, focus, machine state, events. `game_lens` fills the light table when the distance to the
+hole changes. `game/src/sim.ts` is the only file that knows the layout.
+
+**4. Why this split:** rules live in one typed, tested place that runs without a browser; the renderer can be replaced
+without touching them; Vercel needs no Blood toolchain because the output is committed.
+
+**5. How much is Blood:** all movement, navigation, discovery, interaction and exhibit logic, and the physics of the lens.
+None of the drawing, sound or browser plumbing. Small visual motion (blinking lamps, turning rings, drifting tugs) is
+in the renderer.
+
+## The black hole
+
+`lens.blood` integrates light paths in the Schwarzschild metric for the visitor's distance and stores where each one
+crosses the disc and where it leaves. The shader looks its pixel up in that table, so the shadow, the disc seen over and
+under it, and the bent stars follow from the paths. Doppler and gravitational shift colour the disc. Simplified: the hole
+does not spin, the disc is thin with animated noise for gas, and brightness is chosen by eye.
+
+## Places
+
+`game/world.json` lists every place and its zone; `layout.mjs` turns it into Blood and TypeScript constants.
+`game/src/plans.ts` says which parts stand where, `sites.ts` draws them and moves the machines.
+
+Fifty-three parts share one atlas and one material, so a whole site is a few draw calls. Two detail sets exist: the light one
+loads first, the full one after the world has opened. Each copy uses the one its size on screen deserves.
+
+## Tiers
+
+On the first real interaction `home.js` reads the GPU name, memory, cores and pointer type. High, balanced and low change
+pixel ratio, texture size, shadows, antialiasing and rock counts; low keeps the light parts. No WebGL 2: no 3D button.
+Software graphics: the button says so and the page stays a page. The Blood governor then lowers render scale while
+frames stay slow and raises it again when they do not. Visitors can pick a tier in the menu.
+
+The live picture behind the opening screen starts only after a first pointer, wheel or key event, and never with
+reduced motion, data saving, touch or the low tier.
+
+## Build
+
+`npm run build:world` checks, lints and tests the Blood code, compiles it, bundles, renders the pages and writes
+`blood/stamp.json`. `-- --quick` skips the checks. Vitest compares the stamp with the sources.
+
+The assets are committed. Rebuild them by hand only when they change (sources: [assets.md](assets.md)):
+
+```bash
+blender -b --python-exit-code 1 -P game/blender/library.py -- <downloads> <work>/lib
+node game/pack.mjs parts <work>/lib game/assets
+blender -b --python-exit-code 1 -P game/blender/hub.py -- <work>/hub 2048 700
+node game/pack.mjs hub <work>/hub game/assets
+node game/maps.mjs <downloads>/ game/assets/
+node game/sky/bake.mjs
+```
+
+The deck model and its two light maps must come from the same run: the unwrap packs differently every time.
+
+## Backend (optional)
+
+`api/contact` and `api/presence` answer only with a Redis store connected. No page uses them at present; email is the
+way in.
+
+| Env var | What for |
+| --- | --- |
+| `KV_REST_API_URL` + `KV_REST_API_TOKEN` (or `UPSTASH_REDIS_REST_URL` + `UPSTASH_REDIS_REST_TOKEN`) | Upstash for Redis (REST), set by Vercel when the store is connected |
+| `REDIS_URL` (or `KV_URL`) | Any other Redis (TCP, e.g. Redis Cloud); REST wins when both exist |
+| `INBOX_TOKEN` (≥ 16 chars) | Read the inbox: `curl -H "Authorization: Bearer $INBOX_TOKEN" https://<site>/api/contact` |
+| `RESEND_API_KEY`, `CONTACT_TO`, `CONTACT_FROM` (optional) | Also email each message (Resend), default to `SITE.profile.email` |

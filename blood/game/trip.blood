@@ -1,0 +1,321 @@
+/// The flights a visitor does not steer: the autopilot, the opening and the shot behind the page.
+namespace game.trip
+
+const RS: f32 = game.layout.RS
+/// Pieces of a route.
+const PIECES: u64 = 64
+/// Nothing on autopilot comes nearer to the hole than this.
+const KEEP: f32 = 13.4 * RS
+/// How far out of the deck a route starts to turn.
+const GATE: f32 = 60.0
+/// Room around the whole station.
+const STATION: f32 = 32.0
+/// Trips shorter than this turn straight to the final view. Longer ones face the way they go first.
+const SHORT: f32 = 400.0
+/// The fastest turn planned, radians per second.
+const TURN: f32 = 2.5
+
+/// Something round to fly around, the side to pass it on, and the pieces of the route it matters to.
+@derive(Copy)
+struct Round { mid: game.flight.V3, r: f32, side: game.flight.V3, from: u64, to: u64 }
+
+pub struct Trip {
+    points: Vec<game.flight.V3> = []
+    /// Speed at the start, which fades into the route.
+    vel: game.flight.V3 = game.flight.ZERO
+    from: game.flight.Pose = game.flight.Pose { at: game.flight.ZERO, yaw: 0.0, pitch: 0.0 }
+    /// The way it faces while travelling.
+    way: game.flight.Pose = game.flight.Pose { at: game.flight.ZERO, yaw: 0.0, pitch: 0.0 }
+    pub to: game.flight.Pose = game.flight.Pose { at: game.flight.ZERO, yaw: 0.0, pitch: 0.0 }
+    pub long: f32 = 0.0
+    pub time: f32 = 1.0
+}
+
+/// Inside the station's deck or just in front of it, where the only way out is towards +z.
+priv fn on_deck(p: game.flight.V3) -> bool {
+    let d = p.sub(game.chart.site(game.layout.PROFILE))
+    std.f32.abs(d.x) < 16.0 && d.y > -4.5 && d.y < 6.5 && d.z > -12.5 && d.z < 26.0
+}
+
+priv fn gate(p: game.flight.V3) -> game.flight.V3 {
+    let mid = game.chart.site(game.layout.PROFILE)
+    game.flight.v3(mid.x + (p.x - mid.x) * 0.5, mid.y + 1.0, mid.z + GATE)
+}
+
+/// The point of segment a-b closest to `p`.
+priv fn closest(a: game.flight.V3, b: game.flight.V3, p: game.flight.V3) -> game.flight.V3 {
+    let ab = b.sub(a)
+    a.add(ab.mul(std.f32.clamp(p.sub(a).dot(ab) / std.f32.max(ab.dot(ab), 0.0001), 0.0, 1.0)))
+}
+
+/// Metres from `p` to a route.
+pub fn beside(points: Vec<game.flight.V3>, p: game.flight.V3) -> f32 {
+    let best: f32 = 1000000.0
+    for i in 1..points.len() { best = std.f32.min(best, closest(points[i - 1], points[i], p).sub(p).len()) }
+    best
+}
+
+/// Everything a route bends around. `deck` is the part of the route outside the station.
+priv fn rounds(points: Vec<game.flight.V3>, deck: (u64, u64), lift: f32) -> Vec<Round> {
+    let a = points[0]
+    let b = points[PIECES]
+    let out: Vec<Round> = []
+    let hole = Round { mid: game.flight.ZERO, r: KEEP, side: game.flight.UP, from: 0, to: PIECES }
+    out.push(hole)
+    for i in 0..game.layout.WORLDS.len() / 4 {
+        out.push(Round { mid: game.flight.at(game.layout.WORLDS, i * 4), r: game.layout.WORLDS[i * 4 + 3] + 16.0, ..hole })
+    }
+    out.push(Round { mid: game.chart.site(game.layout.PROFILE), r: STATION, from: deck.0, to: deck.1, ..hole })
+    for i in 0..game.chart.PLACES {
+        if i == game.layout.PROFILE { continue }
+        // Sites that can be flown through still look better flown around.
+        let s = game.chart.solid(i)
+        out.push(Round { mid: game.chart.site(i), r: if s > 0.0 { s * 1.15 + 3.0 } else { 16.0 }, ..hole })
+    }
+    for r in mut out {
+        // An end inside the ring leaves outwards from where it is.
+        r.r = std.f32.min(r.r, a.sub(r.mid).len() - 0.5)
+        r.r = std.f32.min(r.r, b.sub(r.mid).len() - 0.5)
+        let best: f32 = 1000000.0
+        for i in r.from..r.to {
+            let q = closest(points[i], points[i + 1], r.mid).sub(r.mid)
+            if q.len() < best {
+                best = q.len()
+                r.side = q
+            }
+        }
+        // Pass on the side it already leans to, and higher or lower by `lift`.
+        r.side = r.side.unit(game.flight.UP).add(game.flight.v3(0.0, lift, 0.0)).unit(game.flight.UP)
+    }
+    out[STATION_AT] = if on_deck(a) && on_deck(b) { Round { r: 0.0, ..out[STATION_AT] } } else { out[STATION_AT] }
+    out
+}
+const STATION_AT: u64 = 1 + game.layout.WORLDS.len() / 4
+
+/// Pushes the pieces of a route that cut through `r` out to its surface.
+priv fn bend(mut points: Vec<game.flight.V3>, held: (u64, u64), r: Round) {
+    if r.r <= 0.0 { return }
+    for i in r.from..r.to {
+        let q = closest(points[i], points[i + 1], r.mid).sub(r.mid)
+        let room = q.dot(q)
+        if room >= r.r * r.r { continue }
+        let along = q.dot(r.side)
+        let by = r.side.mul(std.f32.sqrt(along * along - room + r.r * r.r) - along)
+        for k in i..i + 2 {
+            if k != 0 && k != held.0 && k != held.1 && k != PIECES { points[k] = points[k].add(by) }
+        }
+    }
+}
+
+/// A smooth way from `a` to `b` around the hole, the planets, the sites and the station. Two planets that touch can
+/// push a route into each other; then it goes well over or well under both.
+pub fn route(a: game.flight.V3, b: game.flight.V3) -> Vec<game.flight.V3> {
+    for lift in [0.25f32, 3.0, -3.0] {
+        let points = string(a, b, lift)
+        if is_clear(points) { return points }
+    }
+    string(a, b, 0.25)
+}
+
+priv fn is_clear(points: Vec<game.flight.V3>) -> bool {
+    for i in 0..=PIECES * 4 {
+        if game.flight.is_inside(along(points, i.to_f32() / (PIECES * 4).to_f32())) { return false }
+    }
+    true
+}
+
+/// A string laid straight, pushed off everything in its way, and pulled tight again and again.
+priv fn string(a: game.flight.V3, b: game.flight.V3, lift: f32) -> Vec<game.flight.V3> {
+    let stops: Vec<game.flight.V3> = [a]
+    let both = on_deck(a) && on_deck(b)
+    if on_deck(a) && !both { stops.push(gate(a)) }
+    if on_deck(b) && !both { stops.push(gate(b)) }
+    stops.push(b)
+    let whole: f32 = 0.0
+    for i in 1..stops.len() { whole += stops[i].sub(stops[i - 1]).len() }
+    let points: Vec<game.flight.V3> = [a]
+    // Stops stay where they are; pieces are shared out by length.
+    let held: (u64, u64) = (0, PIECES)
+    for i in 1..stops.len() {
+        let left = PIECES + 1 - points.len()
+        let share = std.f32.round(stops[i].sub(stops[i - 1]).len() / std.f32.max(whole, 0.001) * PIECES.to_f32()).to_u64()
+        let n = if i + 1 == stops.len() { left } else { std.num.clamp(share, 2, left - 2) }
+        for k in 1..=n { points.push(stops[i - 1].lerp(stops[i], k.to_f32() / n.to_f32())) }
+        if i + 1 < stops.len() {
+            if on_deck(a) { held = (points.len() - 1, held.1) } else { held = (held.0, points.len() - 1) }
+        }
+    }
+    let all = rounds(points, held, lift)
+    for turn in 0..140u64 {
+        for i in 1..PIECES {
+            if i != held.0 && i != held.1 { points[i] = points[i].lerp(points[i - 1].lerp(points[i + 1], 0.5), 0.9) }
+        }
+        // The big ones shape the route; the sites only matter once it lies near its place.
+        for r in all[0..if turn < 80 { STATION_AT } else { all.len() }] { bend(mut points, held, r) }
+    }
+    points
+}
+
+/// A point of the route, 0 to 1. A cubic spline over evenly spaced points, so position, speed and bend are smooth.
+pub fn along(points: Vec<game.flight.V3>, k: f32) -> game.flight.V3 {
+    let last = points.len() - 1
+    let x = std.f32.clamp(k, 0.0, 1.0) * last.to_f32()
+    let i = std.num.min(x.to_u64(), last - 1)
+    let t = x - i.to_f32()
+    let b = points[i]
+    let c = points[i + 1]
+    // Mirrored ends make the spline start and stop exactly on the route's ends.
+    let a = if i == 0 { b.mul(2.0).sub(c) } else { points[i - 1] }
+    let d = if i + 1 == last { c.mul(2.0).sub(b) } else { points[i + 2] }
+    let s = 1.0 - t
+    let sum = a.mul(s * s * s).add(b.mul(3.0 * t * t * t - 6.0 * t * t + 4.0))
+    sum.add(c.mul(3.0 * s * s * s - 6.0 * s * s + 4.0)).add(d.mul(t * t * t)).mul(1.0 / 6.0)
+}
+
+priv fn swing(a: game.flight.Pose, b: game.flight.Pose) -> f32 {
+    std.f32.hypot(game.flight.arc(a.yaw, b.yaw), b.pitch - a.pitch)
+}
+
+pub fn plan(c: game.flight.Craft, to: game.flight.Pose) -> Trip {
+    let points = route(c.at, to.at)
+    let long: f32 = 0.0
+    for i in 1..points.len() { long += points[i].sub(points[i - 1]).len() }
+    let from = c.pose()
+    // Short hops take 1.2 to 2 seconds, the longest crossing 4.2.
+    let time = if long < 300.0 { 1.2 + 0.8 * long / 300.0 } else { 2.0 + 2.2 * std.f32.min(1.0, (long - 300.0) / 4000.0) }
+    let way = game.flight.facing(along(points, 0.3), along(points, 0.75))
+    let turn = if long < SHORT { swing(from, to) } else { 2.0 * std.f32.max(swing(from, way), swing(way, to)) }
+    // An eased turn peaks at one and a half times its average speed.
+    Trip { points, vel: c.vel, from, way, to, long, time: std.f32.max(time, 1.5 * turn / TURN) }
+}
+
+/// Eases from 0 to 1 with no jolt at either end.
+priv fn ease(k: f32) -> f32 {
+    let t = std.f32.clamp(k, 0.0, 1.0)
+    t * t * t * (t * (t * 6.0 - 15.0) + 10.0)
+}
+
+priv fn turn(a: game.flight.Pose, b: game.flight.Pose, k: f32) -> game.flight.Pose {
+    let s = std.f32.smoothstep(0.0, 1.0, k)
+    game.flight.Pose { yaw: a.yaw + game.flight.arc(a.yaw, b.yaw) * s, pitch: a.pitch + (b.pitch - a.pitch) * s, ..a }
+}
+
+/// Where the trip is after `t` seconds.
+pub fn Trip.at(r: Trip, t: f32) -> game.flight.Pose {
+    let k = t / r.time
+    if k >= 1.0 { return r.to }
+    let brake = std.f32.min(r.time, 1.2)
+    let u = std.f32.min(1.0, t / brake)
+    let at = along(r.points, ease(k)).add(r.vel.mul(brake * u * (1.0 - u) * (1.0 - u)))
+    let _ = game.flight.clear(mut at)
+    let looks = if r.long < SHORT { turn(r.from, r.to, k) } else if k < 0.5 { turn(r.from, r.way, k * 2.0) } else { turn(r.way, r.to, k * 2.0 - 1.0) }
+    game.flight.Pose { at, ..looks }
+}
+
+/// Strength of the long-trip effect.
+pub fn Trip.rush(r: Trip, t: f32) -> f32 {
+    let s = std.f32.sin(std.f32.PI * std.f32.clamp(t / r.time, 0.0, 1.0))
+    s * s * std.f32.smoothstep(700.0, 1700.0, r.long)
+}
+
+/// The shot behind the page: a slow drift, with the hole beside the text on a wide screen and above it on a tall one.
+pub fn shot(t: f32, aspect: f32, fov: f32) -> game.flight.Pose {
+    let r = (15.9 + 0.6 * std.f32.sin(t * 0.043)) * RS
+    let at = polar(1.08 + 0.04 * std.f32.sin(t * 0.05), r, (1.7 + 0.35 * std.f32.sin(t * 0.061)) * RS)
+    let p = game.flight.facing(at, game.flight.ZERO)
+    let half = std.f32.tan(fov / 2.0)
+    let wide = std.f32.smoothstep(0.9, 1.3, aspect)
+    game.flight.Pose {
+        at,
+        yaw: p.yaw - std.f32.atan(0.42 * wide * aspect * half),
+        pitch: p.pitch - std.f32.atan((0.36 - 0.32 * wide) * half),
+    }
+}
+
+/// A point by its angle round from +z, distance from the hole and height.
+priv fn polar(turn: f32, r: f32, y: f32) -> game.flight.V3 {
+    let (s, c) = std.f32.sin_cos(turn)
+    let flat = std.f32.sqrt(std.f32.max(0.0, r * r - y * y))
+    game.flight.v3(s * flat, y, c * flat)
+}
+
+pub const OPENING: f32 = 7.5
+
+pub fn start() -> game.flight.Pose {
+    game.flight.facing(game.flight.at(game.layout.START, 0), game.flight.at(game.layout.START, 3))
+}
+
+priv fn curve(a: f32, b: f32, c: f32, k: f32) -> f32 { (1.0 - k) * (1.0 - k) * a + 2.0 * k * (1.0 - k) * b + k * k * c }
+
+/// The opening flight from pose `a`, 0 to 1: in low past the near edge of the disc, then out to the start.
+pub fn opening(a: game.flight.Pose, k: f32) -> game.flight.Pose {
+    let end = start()
+    if k >= 1.0 { return end }
+    let e = ease(k)
+    let turn_a = std.f32.atan2(a.at.x, a.at.z)
+    let turn_b = std.f32.atan2(end.at.x, end.at.z)
+    let at = polar(
+        std.f32.lerp(turn_a, turn_b, e),
+        curve(a.at.len(), 7.2 * RS, end.at.len(), e),
+        curve(a.at.y, -0.4 * RS, end.at.y, e)
+    )
+    // The hole moves from beside the text to the middle, then the view settles on the station.
+    let first = game.flight.facing(a.at, game.flight.ZERO)
+    let hole = game.flight.facing(at, game.flight.ZERO)
+    let off = 1.0 - std.f32.smoothstep(0.0, 0.45, k)
+    let yaw = hole.yaw + game.flight.arc(first.yaw, a.yaw) * off
+    let pitch = hole.pitch + (a.pitch - first.pitch) * off
+    turn(game.flight.Pose { at, yaw, pitch }, end, (k - 0.5) * 2.0)
+}
+
+test "every route keeps clear of the hole, the planets and the station" {
+    let ends: Vec<game.flight.V3> = [start().at]
+    for i in 0..game.chart.PLACES {
+        ends.push(game.chart.stop(i, 1.6, 0.95).at)
+        ends.push(game.chart.stop(i, 0.46, 0.95).at)
+    }
+    for z in 0..game.chart.ZONES { ends.push(game.chart.arrival(z).at) }
+    // And from anywhere a visitor may have flown.
+    let d = game.flight.Dice { seed: 11 }
+    while ends.len() < 240 {
+        let p = d.direction().mul(d.between(1400.0, 3600.0))
+        if !game.flight.is_inside(p) { ends.push(p) }
+    }
+    for a in 0..ends.len() {
+        for b in 0..ends.len() {
+            // Trips end at a place or an arrival, never at a random point.
+            if a == b || b >= 1 + game.chart.PLACES * 2 + game.chart.ZONES { continue }
+            let points = route(ends[a], ends[b])
+            for k in 0..=300u64 {
+                let p = along(points, k.to_f32() / 300.0)
+                assert p.len() > 12.5 * RS && !game.flight.is_inside(p)
+            }
+        }
+    }
+}
+
+test "the opening passes low over the edge of the disc without touching it" {
+    for t in [0.0f32, 40.0, 90.0] {
+        let a = shot(t, 1.6, 0.95)
+        assert a.at.len() > 15.0 * RS && a.at.len() < 17.0 * RS && a.at.y > 1.2 * RS && a.at.y < 2.2 * RS
+        let low: f32 = 1000.0
+        for i in 0..=400u64 {
+            let p = opening(a, i.to_f32() / 400.0).at
+            assert p.len() > 12.2 * RS && !game.flight.is_inside(p)
+            low = std.f32.min(low, p.y)
+        }
+        assert low < 1.0 * RS && low > 0.3 * RS
+        let first = opening(a, 0.0)
+        assert first.at.sub(a.at).len() < 0.1 && std.f32.abs(game.flight.arc(first.yaw, a.yaw)) < 0.001
+    }
+}
+
+test "the page shot leaves room for the text" {
+    let hole = game.flight.ZERO
+    for t in [0.0f32, 30.0, 77.0] {
+        let wide = game.chart.mark(game.chart.view(shot(t, 1.6, 0.95), 0.0, 0.95, 1.6), hole)
+        assert wide.x > 0.3 && wide.x < 0.55 && std.f32.abs(wide.y) < 0.2
+        let tall = game.chart.mark(game.chart.view(shot(t, 0.46, 0.95), 0.0, 0.95, 0.46), hole)
+        assert std.f32.abs(tall.x) < 0.02 && tall.y > 0.25 && tall.y < 0.5
+    }
+}

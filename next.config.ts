@@ -34,6 +34,18 @@ const nextConfig: NextConfig = {
         removeConsole: { exclude: ['error', 'warn'] },
     },
 
+    /** Blood renders the home page and the résumé to `public/b` (see `blood/build.mjs`). */
+    async rewrites() {
+        return {
+            beforeFiles: [
+                { source: '/', destination: '/b/index.html' },
+                { source: '/resume', destination: '/b/resume/index.html' },
+            ],
+            afterFiles: [],
+            fallback: [],
+        };
+    },
+
     async redirects() {
         return [
             {
@@ -43,7 +55,7 @@ const nextConfig: NextConfig = {
             },
             /** /v2 was the preview of the old 3D home page. */
             { source: '/v2', destination: '/', permanent: false },
-            /** The inner pages became sheets of the drawing set on /. */
+            /** The inner pages became sections of /. */
             { source: '/about', destination: '/#revisions', permanent: true },
             { source: '/tech-stack', destination: '/#variables', permanent: true },
             { source: '/contact', destination: '/#contact', permanent: true },
@@ -58,6 +70,11 @@ const nextConfig: NextConfig = {
                     { key: 'Cache-Control', value: 'no-cache, no-store, must-revalidate' },
                     { key: 'Content-Type', value: 'application/javascript; charset=utf-8' },
                 ],
+            },
+            /** File names carry a content hash, so they never change. */
+            {
+                source: '/b/assets/:path*',
+                headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }],
             },
             {
                 source: '/:path*',

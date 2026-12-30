@@ -1,0 +1,157 @@
+<!doctype html>
+<!-- Renders the sky once, offline: a volume-marched spiral galaxy, its neighbours and the clouds of a nearby nebula.
+     `node game/sky/bake.mjs` turns this into game/assets/heavens.webp. Everything is made here; no photographs. -->
+<canvas></canvas>
+<script type="module">
+const [W, H] = (new URLSearchParams(location.search).get('size') ?? '4096x2048').split('x').map(Number);
+const canvas = document.querySelector('canvas');
+canvas.width = W; canvas.height = H;
+const gl = canvas.getContext('webgl2', { preserveDrawingBuffer: true, antialias: false });
+const fs = `#version 300 es
+precision highp float;
+uniform vec2 size; uniform vec2 tile; uniform vec4 look; out vec4 color;
+const float PI = 3.14159265;
+float hash(vec3 p) { p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
+float vnoise(vec3 p) {
+    vec3 i = floor(p), f = fract(p); f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+    return mix(mix(mix(hash(i), hash(i + vec3(1,0,0)), f.x), mix(hash(i + vec3(0,1,0)), hash(i + vec3(1,1,0)), f.x), f.y),
+               mix(mix(hash(i + vec3(0,0,1)), hash(i + vec3(1,0,1)), f.x), mix(hash(i + vec3(0,1,1)), hash(i + vec3(1,1,1)), f.x), f.y), f.z);
+}
+const mat3 R = mat3(0.00, 0.80, 0.60, -0.80, 0.36, -0.48, -0.60, -0.48, 0.64);
+float fbm(vec3 p, int n) { float a = 0.5, s = 0.0; for (int i = 0; i < n; i++) { s += a * vnoise(p); p = R * p * 2.03 + 7.1; a *= 0.5; } return s; }
+float ridge(vec3 p, int n) { float a = 0.5, s = 0.0; for (int i = 0; i < n; i++) { float v = 1.0 - abs(2.0 * vnoise(p) - 1.0); s += a * v * v; p = R * p * 2.07 + 3.7; a *= 0.52; } return s; }
+
+/* A spiral galaxy, radius about 1, lying in xy. Returns light; w is dust. */
+vec4 galaxy(vec3 p, float seed) {
+    float r = length(p.xy);
+    if (r > 1.35 || abs(p.z) > 0.3) return vec4(0.0);
+    float a = atan(p.y, p.x);
+    float wind = log(max(r, 0.015)) * 3.4;
+    // Clouds are drawn out along the arms by the same rotation that made them.
+    float turn = -wind * 0.82, cs = cos(turn), sn = sin(turn);
+    vec3 q = vec3(cs * p.x - sn * p.y, sn * p.x + cs * p.y, p.z * 2.5) * 5.0 + seed;
+    vec3 e = vec3(p.xy, p.z * 2.5) * 5.0 + seed;
+    float wob = (fbm(q * 0.9, 4) - 0.5) * 2.6;
+    float at = a - wind;
+    float arm = pow(max(0.5 + 0.5 * cos(2.0 * at + wob), 0.0), 3.2);
+    float spur = pow(max(0.5 + 0.5 * cos(5.0 * at + 1.3 + wob * 2.2), 0.0), 3.0);
+    float arms = arm + 0.34 * spur;
+    float fall = exp(-r * 2.7) * smoothstep(1.28, 0.62, r);
+    float thin = exp(-p.z * p.z / (0.0008 + 0.0014 * r));
+    float cloud = smoothstep(0.34, 0.72, fbm(q * 2.2 + e * 0.6, 7));
+    float knots = pow(max(fbm(e * 7.0 + 40.0, 5) - 0.47, 0.0) * 4.4, 2.0);
+    vec3 old = vec3(1.0, 0.70, 0.42), young = vec3(0.42, 0.62, 1.0), pink = vec3(1.0, 0.24, 0.34);
+    float bulge = exp(-length(p * vec3(1.0, 1.0, 1.6)) * 17.0);
+    vec3 c = old * (bulge * 34.0 + thin * exp(-r * 6.5) * 2.4);
+    vec3 light = mix(old, young, smoothstep(0.10, 0.42, r + 0.12 * arm));
+    c += light * thin * fall * (0.35 + arms * (1.0 + 7.5 * cloud) + arms * cloud * knots * 40.0);
+    c += pink * thin * fall * arms * cloud * pow(knots, 1.4) * 26.0;
+    float lane = pow(max(0.5 + 0.5 * cos(2.0 * at + wob + 1.15), 0.0), 2.2);
+    float veins = smoothstep(0.42, 0.78, ridge(q * 1.7 + e * 0.5, 7));
+    float dust = exp(-p.z * p.z / 0.0006) * smoothstep(0.03, 0.12, r) * fall * veins * (0.35 + 3.4 * lane);
+    return vec4(c, dust);
+}
+vec3 spiral(vec3 d, vec3 at, vec3 pole, float wide, float seed, int steps) {
+    // Put the galaxy one unit of distance 1/tan away and march through its slab.
+    vec3 w = normalize(at), n = normalize(pole);
+    float far = 1.0 / tan(wide);
+    if (dot(d, w) < cos(min(wide * 1.5, 1.5))) return vec3(0.0);
+    vec3 x = normalize(cross(n, vec3(0.31, 0.77, 0.55))), y = cross(n, x);
+    vec3 o = -w * far; mat3 m = transpose(mat3(x, y, n));
+    vec3 ro = m * o, rd = m * d;
+    float t0 = (-0.16 - ro.z) / rd.z, t1 = (0.16 - ro.z) / rd.z; if (t0 > t1) { float s = t0; t0 = t1; t1 = s; }
+    t0 = max(t0, far - 1.4); t1 = min(t1, far + 1.4);
+    if (t1 <= t0) return vec3(0.0);
+    float dt = (t1 - t0) / float(steps), dark = 0.0; vec3 clear = vec3(1.0), sum = vec3(0.0);
+    float j = hash(d * 911.0);
+    for (int i = 0; i < steps; i++) {
+        vec4 g = galaxy(ro + rd * (t0 + (float(i) + j) * dt), seed);
+        sum += clear * g.rgb * dt;
+        clear *= exp(-g.a * dt * vec3(24.0, 30.0, 38.0));
+    }
+    return sum;
+}
+/* A cavity blown in a cloud by young stars: dark dust outside, glowing skin where their light lands on it. */
+float mass(vec3 p) {
+    vec3 q = p * 1.35 + 4.0;
+    vec3 bend = vec3(fbm(q, 5), fbm(q + 9.2, 5), fbm(q + 21.7, 5)) - 0.5;
+    float body = fbm(q * 1.1 + bend * 3.0, 8);
+    float fine = ridge(q * 2.6 + bend * 3.4, 6);
+    return body * 0.78 + fine * 0.30;
+}
+vec3 nebula(vec3 d) {
+    vec3 heart = normalize(vec3(0.86, 0.16, 0.30));
+    float to = dot(d, heart);
+    if (to < 0.30) return vec3(0.0);
+    vec3 star = heart * 2.1, sum = vec3(0.0), clear = vec3(1.0);
+    float dt = 0.016, j = hash(d * 517.0);
+    for (int i = 0; i < 130; i++) {
+        vec3 p = d * (1.2 + (float(i) + j) * dt);
+        vec3 off = p - star;
+        float near = length(off * vec3(0.8, 1.15, 0.8) + (vec3(fbm(p * 1.1 + 2.0, 3), fbm(p * 1.1 + 6.0, 3), 0.5) - 0.5) * 1.5);
+        float keep = smoothstep(1.5, 0.75, near);
+        if (keep <= 0.0) continue;
+        float m = mass(p) + smoothstep(0.10, 0.75, near) * 0.24 - 0.16;
+        float thick = max(m - 0.50, 0.0) * 13.0 * keep;
+        float gas = max(m - 0.30, 0.0) * 1.6 * keep;
+        // Lit from the middle: thin behind it means a bright skin here.
+        float shade = clamp((m - mass(p - normalize(off) * 0.07) - smoothstep(0.10, 0.75, near) * 0.24 + 0.16 + smoothstep(0.10, 0.75, near - 0.07) * 0.0) * 8.0, 0.0, 1.0);
+        float lit = 1.0 / (0.06 + near * near * 2.2);
+        vec3 inner = vec3(0.16, 0.52, 0.62), skin = vec3(1.0, 0.46, 0.20), far = vec3(0.62, 0.10, 0.09);
+        vec3 hue = mix(mix(inner, skin, smoothstep(0.18, 0.62, near)), far, smoothstep(0.65, 1.25, near));
+        sum += clear * hue * lit * dt * (gas * 0.55 + min(thick, 2.0) * shade * 2.6);
+        clear *= exp(-thick * dt * vec3(5.0, 6.4, 7.8));
+    }
+    // The cluster that hollowed it out.
+    for (int i = 0; i < 26; i++) {
+        vec3 h = vec3(hash(vec3(float(i), 1.0, 2.0)), hash(vec3(float(i), 5.0, 3.0)), hash(vec3(float(i), 7.0, 9.0))) - 0.5;
+        float a = length(d - normalize(heart + h * 0.16 * (0.3 + h.x + 0.5)));
+        float k = pow(hash(vec3(float(i), 3.0, 8.0)), 3.0) + 0.06;
+        sum += vec3(0.72, 0.86, 1.0) * k * (0.0000030 / (a * a + 0.0000012) + 0.00003 / (a * a + 0.0006));
+    }
+    return sum;
+}
+void main() {
+    vec2 uv = (gl_FragCoord.xy + tile) / size;
+    float lon = (uv.x - 0.5) * 2.0 * PI, lat = (uv.y - 0.5) * PI;
+    vec3 d = vec3(cos(lat) * cos(lon), sin(lat), cos(lat) * sin(lon));
+    if (look.w > 0.0) { // A camera instead of the whole sky, for judging one part.
+        vec3 f = normalize(look.xyz), x = normalize(cross(f, vec3(0, 1, 0))), y = cross(x, f);
+        vec2 s = (uv * 2.0 - 1.0) * vec2(size.x / size.y, 1.0) * look.w;
+        d = normalize(f + x * s.x + y * s.y);
+    }
+    vec3 c = vec3(0.0006, 0.0008, 0.0013);
+    // The great galaxy hangs above the hole as first seen (north is -z).
+    c += spiral(d, vec3(-0.62, 0.50, -0.78), vec3(0.62, 0.42, 0.66), 0.62, 3.0, 220) * 0.95;
+    c += spiral(d, vec3(0.55, -0.62, -0.55), vec3(0.75, 0.40, -0.25), 0.075, 17.0, 90) * 0.45;
+    c += spiral(d, vec3(-0.25, 0.45, 0.85), vec3(0.2, 0.3, -0.9), 0.10, 29.0, 90) * 0.40;
+    c += spiral(d, vec3(-0.95, -0.42, 0.1), vec3(-0.5, 0.75, 0.5), 0.05, 51.0, 80) * 0.40;
+    c += nebula(d) * 1.35;
+    // The plane of the galaxy this happens in, seen from inside.
+    float high = dot(d, normalize(vec3(0.25, 0.9, 0.35)));
+    float band = exp(-high * high * 26.0);
+    vec3 q = d * 3.2 + 8.0;
+    float veil = ridge(q + (fbm(q * 1.4, 5) - 0.5) * 1.8, 8);
+    float haze = fbm(d * 9.0 + 2.0, 7);
+    c += mix(vec3(0.060, 0.044, 0.032), vec3(0.026, 0.034, 0.052), fbm(d * 2.0, 4)) * band * haze * haze * 2.6 * smoothstep(0.62, 0.22, veil);
+    c = c / (1.0 + c * 0.42);
+    // Square root keeps the dark end smooth in eight bits; a little noise hides the rest.
+    color = vec4(sqrt(clamp(c, 0.0, 1.0)) + (hash(vec3(gl_FragCoord.xy + tile, 1.0)) - 0.5) / 255.0, 1.0);
+}`;
+const sh = (t, s) => { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(o)); return o; };
+try {
+    const p = gl.createProgram();
+    gl.attachShader(p, sh(gl.VERTEX_SHADER, `#version 300 es
+void main() { gl_Position = vec4(vec2[3](vec2(-1, -1), vec2(3, -1), vec2(-1, 3))[gl_VertexID], 0.0, 1.0); }`));
+    gl.attachShader(p, sh(gl.FRAGMENT_SHADER, fs)); gl.linkProgram(p); gl.useProgram(p);
+    gl.uniform2f(gl.getUniformLocation(p, 'size'), W, H);
+    gl.uniform4fv(gl.getUniformLocation(p, 'look'), (new URLSearchParams(location.search).get('look') ?? '0,0,0,0').split(',').map(Number));
+    gl.enable(gl.SCISSOR_TEST);
+    // In tiles, so no single draw is long enough for the driver to give up on it.
+    for (let y = 0; y < H; y += 256) for (let x = 0; x < W; x += 256) {
+        gl.viewport(0, 0, W, H); gl.scissor(x, y, 256, 256); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.finish();
+        await new Promise((r) => setTimeout(r));
+    }
+    window.done = true;
+} catch (e) { window.done = String(e); }
+</script>

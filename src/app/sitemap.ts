@@ -3,7 +3,7 @@ import type { MetadataRoute } from 'next';
 import { CHAPTER_ROUTES } from '@/content/learn/chapters';
 import { getSiteOrigin } from '@/lib/site';
 
-/** `/` (the drawing set; old inner pages redirect to its sheets) and the system design course under `/learn`. */
+/** `/`, the résumé and the system design course under `/learn`. */
 export default function sitemap(): MetadataRoute.Sitemap {
     const base = getSiteOrigin();
 
@@ -12,6 +12,8 @@ export default function sitemap(): MetadataRoute.Sitemap {
         changeFrequency: 'weekly' as const,
         priority: 1,
     };
+
+    const resume = { url: `${base}/resume`, changeFrequency: 'monthly' as const, priority: 0.8 };
 
     /** The system design course: the index and each built chapter (`CHAPTER_ROUTES`). */
     const learn = [
@@ -34,5 +36,5 @@ export default function sitemap(): MetadataRoute.Sitemap {
 
     // External project references belong in the page, not this host's sitemap. Omit lastModified until a
     // maintained content timestamp exists; a release date would misrepresent when an individual page changed.
-    return [home, ...learn];
+    return [home, resume, ...learn];
 }

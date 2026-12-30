@@ -3,7 +3,7 @@
 const path = require('path');
 const { chromium } = require('playwright');
 
-const { AXE, BASE, OUT, SIZES, pageErrors } = require('./config.cjs');
+const { AXE, BASE, CHROME, OUT, SIZES, pageErrors } = require('./config.cjs');
 
 const ROUTE = '/learn/ip-and-ports';
 const results = [];
@@ -154,8 +154,7 @@ async function section3(browser) {
             (f, part) =>
                 [...f.querySelectorAll(`[data-part="${part}"]`)].filter((el) => {
                     const node =
-                        el.querySelector('.iso-edge') ||
-                        (el.tagName === 'g' ? el.querySelector('rect') : el);
+                        el.querySelector('.iso-edge') || (el.tagName === 'g' ? el.querySelector('rect') : el);
                     return node && parseFloat(getComputedStyle(node).strokeWidth) >= 2.3;
                 }).length,
             label.toLowerCase()
@@ -522,7 +521,7 @@ async function section9(browser) {
 }
 
 (async () => {
-    const browser = await chromium.launch();
+    const browser = await chromium.launch({ executablePath: CHROME });
     for (const s of [
         section1,
         section2,

@@ -1,0 +1,287 @@
+/// Asteroids: where they float and what shape they have. The same every time.
+namespace game.rocks
+
+const RS: f32 = game.layout.RS
+const MOST: u64 = 900
+/// How many of them surround the o9 Solutions site. The rest circle the hole.
+const FIELD: u64 = 660
+/// Floats per rock.
+const ROW: u64 = 8
+pub const KINDS: u32 = 7
+const MOON: u32 = 6
+
+/// Routes that rocks leave free: to and from the field, and the opening.
+priv fn lanes() -> Vec<Vec<game.flight.V3>> {
+    let out: Vec<Vec<game.flight.V3>> = []
+    let here = game.chart.eye(game.layout.JOB_O9_SOLUTIONS)
+    for i in 0..game.chart.PLACES {
+        // The way there keeps the same line as the way back, near enough.
+        if i != game.layout.JOB_O9_SOLUTIONS { out.push(game.trip.route(here, game.chart.eye(i))) }
+        // From each eye to its site: the view.
+        out.push([game.chart.eye(i), game.chart.site(i)])
+    }
+    out.push(game.trip.route(game.trip.start().at, here))
+    let first = game.trip.shot(0.0, 1.6, 0.95)
+    out.push([game.trip.opening(first, i.to_f32() / 40.0).at for i in 0..41u64])
+    out
+}
+
+/// True when a rock of radius `r` at `p` is in nobody's way.
+priv fn is_free(p: game.flight.V3, r: f32, lanes: Vec<Vec<game.flight.V3>>) -> bool {
+    for i in 0..game.layout.WORLDS.len() / 4 {
+        if game.flight.at(game.layout.WORLDS, i * 4).sub(p).len() < game.layout.WORLDS[i * 4 + 3] + r * 2.0 + 8.0 { return false }
+    }
+    for lane in lanes {
+        let room: f32 = if lane.len() == 2 { 40.0 } else { 14.0 }
+        if game.trip.beside(lane, p) < room + r * 1.7 { return false }
+    }
+    true
+}
+
+/// Writes eight floats a rock: x, y, z, radius, spin axis as yaw and pitch, spin rate, shape. Returns how many rocks.
+pub fn place(mut out: [f32]) -> u64 {
+    let most = std.num.min(MOST, out.len() / ROW)
+    let d = game.flight.Dice { seed: 90210 }
+    let lanes = lanes()
+    let mid = game.chart.site(game.layout.JOB_O9_SOLUTIONS)
+    let away = mid.sub(game.chart.eye(game.layout.JOB_O9_SOLUTIONS)).unit(game.flight.UP)
+    let n: u64 = 0
+    // Bounded, so a crowded map gives fewer rocks instead of never ending.
+    for _ in 0..MOST * 12 {
+        if n >= most { break }
+        // Many small ones, few large ones.
+        let size = std.f32.pow(d.roll(), 3.5)
+        let p = game.flight.ZERO
+        let r: f32 = 0.0
+        if n < FIELD {
+            let to = d.direction()
+            let far = d.roll()
+            // Thin on the visitor's side, thick behind the site.
+            if d.roll() > 0.18 + 0.82 * std.f32.smoothstep(-0.7, 0.8, to.dot(away)) { continue }
+            r = 1.2 + 15.0 * size
+            p = mid.add(to.mul(92.0 + 325.0 * std.f32.pow(far, 0.7)))
+            p.y = mid.y + (p.y - mid.y) * 0.6
+            if p.sub(mid).len() < 90.0 { continue }
+        } else {
+            let (s, c) = std.f32.sin_cos(d.roll() * std.f32.TAU)
+            let ring = d.between(13.5, 16.0) * RS
+            r = 1.5 + 9.0 * size
+            // Thickest in the plane of the disc.
+            p = game.flight.v3(s * ring, (d.roll() + d.roll() - 1.0) * 58.0, c * ring)
+            if game.chart.nearest(p) < 120.0 { continue }
+        }
+        if !is_free(p, r, lanes) { continue }
+        let k = n * ROW
+        out[k] = p.x
+        out[k + 1] = p.y
+        out[k + 2] = p.z
+        out[k + 3] = r
+        out[k + 4] = d.between(-std.f32.PI, std.f32.PI)
+        out[k + 5] = d.between(-1.5, 1.5)
+        // Small ones tumble, large ones barely turn.
+        out[k + 6] = d.between(0.05, 0.4) / std.f32.sqrt(r) * (if d.roll() < 0.5 { -1.0 } else { 1.0 })
+        out[k + 7] = std.f32.floor(d.roll() * 5.999)
+        n += 1
+    }
+    n
+}
+
+@overflow(wrap)
+priv fn hash(x: i32, y: i32, z: i32, seed: u32) -> f32 {
+    let h = x.to_u32() * 374761393 + y.to_u32() * 668265263 + z.to_u32() * 2147483647 + seed * 1274126177
+    let h = (h ^ (h >> 13)) * 1274126177
+    let h = h ^ (h >> 16)
+    (h & 16777215).to_f32() / 8388607.5 - 1.0
+}
+
+/// Smooth noise, -1 to 1.
+priv fn noise(p: game.flight.V3, seed: u32) -> f32 {
+    let fx = std.f32.floor(p.x)
+    let fy = std.f32.floor(p.y)
+    let fz = std.f32.floor(p.z)
+    let x = fx.to_i32()
+    let y = fy.to_i32()
+    let z = fz.to_i32()
+    let u = fade(p.x - fx)
+    let v = fade(p.y - fy)
+    let w = fade(p.z - fz)
+    let near = std.f32.lerp(
+        std.f32.lerp(hash(x, y, z, seed), hash(x + 1, y, z, seed), u),
+        std.f32.lerp(hash(x, y + 1, z, seed), hash(x + 1, y + 1, z, seed), u),
+        v
+    )
+    let far = std.f32.lerp(
+        std.f32.lerp(hash(x, y, z + 1, seed), hash(x + 1, y, z + 1, seed), u),
+        std.f32.lerp(hash(x, y + 1, z + 1, seed), hash(x + 1, y + 1, z + 1, seed), u),
+        v
+    )
+    std.f32.lerp(near, far, w)
+}
+
+priv fn fade(t: f32) -> f32 { t * t * t * (t * (t * 6.0 - 15.0) + 10.0) }
+
+@derive(Copy)
+struct Crater { mid: game.flight.V3, r: f32, deep: f32 }
+
+/// Craters from `most` down to `least` across, in radians: every halving of size brings about three times as many.
+priv fn craters(mut d: game.flight.Dice, n: u64, least: f32, most: f32, deep: f32) -> Vec<Crater> {
+    let out: Vec<Crater> = []
+    for i in 0..n {
+        // The first few are always large, so no shape is left plain.
+        let u = if i < 3 { 0.02 * (i + 1).to_f32() } else { d.between(0.02, 1.0) }
+        let r = std.f32.clamp(least * std.f32.pow(u, -0.62), least, most)
+        out.push(Crater { mid: d.direction(), r, deep: deep * std.f32.pow(r / most, 0.8) })
+    }
+    out
+}
+
+/// Height a crater adds at `p`: a bowl with a raised rim that fades into the ground around it.
+priv fn dent(c: Crater, p: game.flight.V3) -> f32 {
+    let off = p.sub(c.mid)
+    let x = off.dot(off) / (c.r * c.r)
+    if x > 2.9 { return 0.0 }
+    let x = std.f32.sqrt(x)
+    let bowl = if x < 1.0 { x * x * (1.3 - 0.3 * x * x) - 1.0 } else { 0.0 }
+    let rim = 1.0 - std.f32.smoothstep(0.0, 0.7, std.f32.abs(x - 1.0))
+    c.deep * (bowl + 0.32 * rim)
+}
+
+/// Two balls grown together, seen from their middle: distance to the surface along `p`.
+priv fn lobes(p: game.flight.V3, apart: f32, a: f32, b: f32) -> f32 {
+    let side = 1.0 - p.x * p.x
+    let one = p.x * apart + std.f32.sqrt(std.f32.max(0.0001, a * a - apart * apart * side))
+    let two = -p.x * apart + std.f32.sqrt(std.f32.max(0.0001, b * b - apart * apart * side))
+    // A soft maximum fills the neck.
+    let d = one - two
+    (one + two + std.f32.sqrt(d * d + 0.03)) / 2.0
+}
+
+priv fn asteroid(kind: u32, p: game.flight.V3, pits: Vec<Crater>) -> f32 {
+    let body = if kind == 0 { lobes(p, 0.52, 0.8, 0.68) } else if kind == 1 { lobes(p, 0.4, 0.74, 0.8) } else {
+        // An uneven egg, different for every kind.
+        let k = kind.to_f32()
+        let q = game.flight.v3(p.x / (1.12 + 0.05 * std.f32.sin(k)), p.y / (0.86 + 0.05 * std.f32.cos(k * 2.0)), p.z / (1.0 + 0.06 * std.f32.sin(k * 3.0)))
+        1.0 / q.len()
+    }
+    let q = p.mul(1.3)
+    let lumps = noise(q, kind * 17 + 1) * 0.17 + noise(q.mul(2.1), kind * 17 + 2) * 0.075 + noise(q.mul(4.7), kind * 17 + 3) * 0.028
+    // Folded noise gives crests; rounded, so they can be sampled.
+    let fold = noise(q.mul(1.6), kind * 17 + 4)
+    let ridge = 0.13 * (0.45 - std.f32.sqrt(fold * fold + 0.004))
+    let r = body * (1.0 + lumps + ridge)
+    for c in pits { r += dent(c, p) }
+    std.f32.clamp(r, 0.35, 1.8)
+}
+
+priv fn moon(p: game.flight.V3, pits: Vec<Crater>) -> f32 {
+    // Dark plains: lower, and their lava has covered most craters.
+    let sea = std.f32.smoothstep(0.15, 0.45, noise(p.mul(1.4), 901) + 0.4 * noise(p.mul(3.3), 902))
+    let h = noise(p.mul(2.3), 903) * 0.0016 + noise(p.mul(9.0), 904) * 0.0006 * (1.0 - sea) - 0.0022 * sea
+    let dents: f32 = 0.0
+    for c in pits { dents += dent(c, p) }
+    h += dents * (1.0 - 0.65 * sea)
+    // Level ground for the site at the top.
+    let off = p.sub(game.flight.UP).len()
+    h *= std.f32.lerp(0.04, 1.0, std.f32.smoothstep(0.12, 0.26, off))
+    1.0 + 0.012 * std.f32.tanh(h / 0.012)
+}
+
+/// Surface radius of shape `kind` along each direction in `dirs`. Returns how many it wrote.
+pub fn shape(kind: u32, dirs: [f32], mut out: [f32]) -> u64 {
+    if kind >= KINDS { return 0 }
+    let d = game.flight.Dice { seed: 4001 + kind * 977 }
+    let pits = if kind == MOON { craters(mut d, 1000, 0.024, 0.27, 0.013) } else { craters(mut d, 26, 0.13, 0.62, 0.13) }
+    let n = std.num.min(dirs.len() / 3, out.len())
+    for i in 0..n {
+        let p = game.flight.at(dirs, i * 3).unit(game.flight.UP)
+        out[i] = if kind == MOON { moon(p, pits) } else { asteroid(kind, p, pits) }
+    }
+    n
+}
+
+test "rocks fill the field and the ring, and keep clear of every eye, view and planet" {
+    let out: Vec<f32> = Vec.filled(MOST * ROW, 0.0)
+    let n = place(mut out)
+    assert n == MOST
+    let front: u64 = 0
+    let mid = game.chart.site(game.layout.JOB_O9_SOLUTIONS)
+    let eye = game.chart.eye(game.layout.JOB_O9_SOLUTIONS)
+    for i in 0..n {
+        let p = game.flight.at(out, i * ROW)
+        let r = out[i * ROW + 3]
+        for k in 0..ROW { assert std.f32.is_finite(out[i * ROW + k]) }
+        assert out[i * ROW + 7] >= 0.0 && out[i * ROW + 7] <= 5.0 && r > 0.5 && r < 20.0
+        for s in 0..game.chart.PLACES {
+            let view: Vec<game.flight.V3> = [game.chart.eye(s), game.chart.site(s)]
+            assert game.trip.beside(view, p) > 40.0 + r
+        }
+        for w in 0..game.layout.WORLDS.len() / 4 {
+            assert game.flight.at(game.layout.WORLDS, w * 4).sub(p).len() > game.layout.WORLDS[w * 4 + 3] + r
+        }
+        if i < FIELD {
+            let d = p.sub(mid)
+            assert d.len() >= 90.0 && d.len() <= 420.0
+            if d.dot(eye.sub(mid)) > 0.0 { front += 1 }
+        } else {
+            let flat = std.f32.hypot(p.x, p.z) / RS
+            assert flat >= 13.49 && flat <= 16.01 && std.f32.abs(p.y) < 60.0 && game.chart.nearest(p) >= 120.0
+        }
+    }
+    assert front * 3 < FIELD
+    let again: Vec<f32> = Vec.filled(MOST * ROW, 0.0)
+    let _ = place(mut again)
+    assert again == out
+    // A short buffer gives fewer rocks.
+    let short: Vec<f32> = Vec.filled(20, 0.0)
+    assert place(mut short) == 2
+}
+
+test "shapes are finite, near one, cratered and smooth enough to sample" {
+    let n: u64 = 6000
+    let d = game.flight.Dice { seed: 77 }
+    let dirs: Vec<f32> = []
+    // Pairs a tenth of a degree apart.
+    for _ in 0..n / 2 {
+        let p = d.direction()
+        let q = p.add(d.direction().mul(0.0017)).unit(p)
+        for v in [p, q] {
+            dirs.push(v.x)
+            dirs.push(v.y)
+            dirs.push(v.z)
+        }
+    }
+    let first: Vec<f32> = []
+    for kind in 0..KINDS {
+        let out: Vec<f32> = Vec.filled(n, 0.0)
+        assert shape(kind, dirs, mut out) == n
+        let lo: f32 = 9.0
+        let hi: f32 = 0.0
+        for i in 0..n {
+            assert std.f32.is_finite(out[i])
+            lo = std.f32.min(lo, out[i])
+            hi = std.f32.max(hi, out[i])
+            if i % 2 == 1 { assert std.f32.abs(out[i] - out[i - 1]) < (if kind == MOON { 0.0012 } else { 0.012 }) }
+        }
+        if kind == MOON { assert lo >= 0.988 && hi <= 1.012 && hi - lo > 0.012 } else { assert lo > 0.36 && hi < 1.75 && hi - lo > 0.3 }
+        // The two-lobed ones are clearly longer than wide.
+        if kind < 2 { assert hi / lo > 1.9 }
+        assert out != first
+        first = out
+    }
+    let none: Vec<f32> = [0.0]
+    assert shape(KINDS, dirs, mut none) == 0
+}
+
+test "the top of the moon is level" {
+    let dirs: Vec<f32> = []
+    for i in 0..400u64 {
+        let (s, c) = std.f32.sin_cos(i.to_f32())
+        let a = i.to_f32() / 400.0 * 0.12
+        dirs.push(s * std.f32.sin(a))
+        dirs.push(std.f32.cos(a))
+        dirs.push(c * std.f32.sin(a))
+    }
+    let out: Vec<f32> = Vec.filled(400, 0.0)
+    let _ = shape(MOON, dirs, mut out)
+    for r in out { assert std.f32.abs(r - 1.0) < 0.0008 }
+}

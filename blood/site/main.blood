@@ -1,0 +1,92 @@
+/// Renders the portfolio pages to `public/b`. Run through `node blood/build.mjs`.
+namespace site
+
+priv fn head_tags(c: site.content.Content) -> Vec<web.Head.Tag> {
+    let more: Vec<web.Head.Tag> = []
+    more.push(web.Head.Tag { kind: "script", attrs: [], body: c.appearance.clone() })
+    more.push(web.Head.Tag.link("manifest", "/manifest.webmanifest"))
+    more.push(web.Head.Tag.meta("author", c.name))
+    more.push(web.Head.Tag.meta("keywords", c.keywords))
+    more.push(web.Head.Tag.meta("google-site-verification", c.google_verification))
+    more.push(web.Head.Tag.meta("mobile-web-app-capable", "yes"))
+    more.push(web.Head.Tag.meta("apple-mobile-web-app-title", c.name))
+    more.push(web.Head.Tag.meta("og:locale", "en_IN"))
+    let llms = web.Head.Tag.link("alternate", "/llms.txt")
+    more.push(web.Head.Tag.attr(move llms, "type", "text/plain"))
+    more.push(web.Head.Tag { kind: "script", attrs: [("type", "application/ld+json")], body: c.structured_data.clone() })
+    more
+}
+
+pub fn main() -> u8 needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, std.json.Bad } {
+    let raw = std.sys.Fs.read("target/content.json")?
+    let c: site.content.Content = std.json.decode_bytes(raw)?
+
+    let orphans = site.measures.orphans(c)
+    if !orphans.is_empty() {
+        for q in orphans { std.sys.Stdio.eprintln("A figure quotes text that is no longer in the content: ${q}") }
+        return 1
+    }
+
+    let s = web.build.Site.for_subpath("../public/b", "/b")
+    s.emit_sitemap = false
+    let font = s.add_asset("archivo.woff2", "site/fonts/archivo.woff2")?
+    let css = s.add_asset_bytes("home.css", bytes(read("site/home.css")?.replace("/fonts/archivo.woff2", font)))
+    let cv_css = s.add_asset_bytes("resume.css", bytes(read("site/resume.css")?.replace("/fonts/archivo.woff2", font)))
+
+    let icons = web.Icons { svg: "/icon.svg", png32: "/favicon-32x32.png", apple: "/apple-touch-icon.png" }
+    let title = "${c.name}, ${c.role}"
+    let home_url = "${c.origin}/"
+    let more = head_tags(c)
+    more.push(web.Head.Tag.script(c.script))
+    let home = web.Head {
+        title,
+        description: c.description,
+        canonical: home_url,
+        viewport: "width=device-width, initial-scale=1, viewport-fit=cover",
+        icons: icons.clone(),
+        lang: "en-IN",
+        color_scheme: "light dark",
+        styles: [css],
+        preload_fonts: [font.clone()],
+        social: web.Social {
+            card: .LargeImage,
+            site_name: c.name.clone(),
+            image: "${c.origin}/opengraph-image.jpg",
+            image_width: 1200,
+            image_height: 630,
+            image_alt: "${c.name}, ${c.role}",
+        },
+        more,
+    }
+    s.add_page("/", home) { v => site.home.draw(c, mut v) }
+
+    let cv_title = "Résumé of ${c.name}"
+    let cv_url = "${c.origin}/resume"
+    let cv = web.Head {
+        title: cv_title,
+        description: c.description,
+        canonical: cv_url,
+        icons,
+        lang: "en-IN",
+        color_scheme: "light dark",
+        styles: [cv_css],
+        preload_fonts: [font],
+        more: [web.Head.Tag { kind: "script", attrs: [], body: c.appearance.clone() }],
+    }
+    s.add_page("/resume", cv) { v => site.resume.draw(c, mut v) }
+
+    let report = s.build()?
+    std.sys.Stdio.eprintln(report.format_table())
+    0
+}
+
+priv fn read(path: str) -> str needs { std.sys.Fs } fails { std.sys.IoError } {
+    let raw = std.sys.Fs.read(path)?
+    std.text.from_utf8_lossy(raw)
+}
+
+priv fn bytes(s: str) -> Vec<u8> {
+    let b = std.bytes.Bytes.new()
+    b.push_str(s)
+    std.bytes.Bytes.into_vec(move b)
+}

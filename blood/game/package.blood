@@ -1,0 +1,8 @@
+/// The simulation behind the 3D world. Pure: no capabilities, no imports. The page draws what it returns.
+Package {
+    name: "game"
+    src: "."
+    entry: "game.game_init"
+    caps: []
+    ffi: Ffi { symbols: ["game_init", "game_step", "game_lens", "game_rocks", "game_rock_shape"] }
+}

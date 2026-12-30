@@ -1,0 +1,126 @@
+/// The working parts of the station: everything that moves because of a rule rather than the player.
+namespace game.machines
+
+pub const VERSIONS_FIRST: u32 = 3
+const VERSIONS_MOST: u32 = 6
+pub const FRAMES: u64 = 9
+const LONG_FRAME: u64 = 5
+
+@derive(Copy, Eq, Show)
+pub enum Picture { Empty, Coarse, Sharp }
+
+pub struct Machines {
+    pub t: f32 = 0.0
+    pub line: game.queue.Line = game.queue.Line {}
+    /// Cashfree: which set of bars the gate holds shut.
+    pub rule: u32 = 0
+    /// MCP UI studio.
+    pub versions: u32 = VERSIONS_FIRST
+    pub live: f32 = 2.0
+    pub press: f32 = 0.0
+    /// Spatial.
+    pub overloaded: bool = false
+    pub scan: f32 = 0.0
+    pub warning: f32 = 0.0
+    /// Sidecar: seconds since the last load, and which response is quicker this time.
+    pub loading: f32 = 9.0
+    pub preview_first: bool = true
+    /// Video Light Sync, degrees.
+    pub screen_hue: f32 = 24.0
+    pub lamp_hue: f32 = 24.0
+    pub signal: f32 = 0.0
+}
+
+pub fn toward(from: f32, to: f32, rate: f32, dt: f32) -> f32 {
+    from + (to - from) * (1.0 - std.f32.exp(-rate * dt))
+}
+
+/// What the Sidecar screen shows. A preview that lands after the full image is dropped.
+pub fn picture(m: Machines) -> Picture {
+    let preview: f32 = if m.preview_first { 0.7 } else { 2.4 }
+    let full: f32 = if m.preview_first { 2.2 } else { 1.2 }
+    if m.loading >= full { .Sharp } else if m.loading >= preview { .Coarse } else { .Empty }
+}
+
+/// The one thing each place does when used. False when it only opens its panel.
+pub fn act(mut m: Machines, place: u64) -> bool {
+    if place == game.layout.PROJECT_EIDOS {
+        game.queue.flip(mut m.line)
+    } else if place == game.layout.PROJECT_MCP_UI {
+        m.versions = if m.versions < VERSIONS_MOST { m.versions + 1 } else { VERSIONS_FIRST }
+        m.press = 1.0
+    } else if place == game.layout.PROJECT_SPATIAL {
+        m.overloaded = !m.overloaded
+        m.scan = 0.0
+    } else if place == game.layout.PROJECT_SIDECAR {
+        m.preview_first = !m.preview_first
+        m.loading = 0.0
+    } else if place == game.layout.PROJECT_VIDEO_LIGHT_SYNC {
+        m.screen_hue += 97.0
+    } else if place == game.layout.JOB_CASHFREE_PAYMENTS {
+        m.rule = (m.rule + 1) % 3
+    } else if place == game.layout.CONTACT {
+        m.signal = 1.0
+    } else {
+        return false
+    }
+    true
+}
+
+pub fn step(mut m: Machines, dt: f32) {
+    m.t += dt
+    game.queue.step(mut m.line, dt)
+    m.press = std.f32.max(0.0, m.press - dt * 1.6)
+    m.live = toward(m.live, m.versions.to_f32() - 1.0, 6.0, dt)
+    m.scan += dt * 0.32
+    if m.scan >= 1.0 { m.scan -= 1.0 }
+    let past_long = m.scan > (LONG_FRAME.to_f32() + 0.5) / FRAMES.to_f32()
+    m.warning = toward(m.warning, if m.overloaded && past_long { 1.0 } else { 0.0 }, 10.0, dt)
+    m.loading = std.f32.min(9.0, m.loading + dt)
+    m.lamp_hue = toward(m.lamp_hue, m.screen_hue, 2.2, dt)
+    m.signal = std.f32.max(0.0, m.signal - dt * 0.35)
+}
+
+/// Height of one frame bar: a long task stretches a single frame.
+pub fn frame_height(m: Machines, i: u64) -> f32 {
+    if m.overloaded && i == LONG_FRAME { 2.05 } else { 0.8 + 0.12 * std.f32.sin(i.to_f32() * 2.3 + m.t) }
+}
+
+test "a late preview never replaces the full image" {
+    let m = Machines { preview_first: false, loading: 0.0 }
+    assert picture(m) == .Empty
+    m.loading = 1.3
+    assert picture(m) == .Sharp
+    m.loading = 2.5
+    assert picture(m) == .Sharp
+}
+
+test "an early preview shows until the full image lands" {
+    let m = Machines { preview_first: true, loading: 1.0 }
+    assert picture(m) == .Coarse
+    m.loading = 2.3
+    assert picture(m) == .Sharp
+}
+
+test "publishing moves the live version and wraps" {
+    let m = Machines {}
+    for _ in 0..3 { let _ = act(mut m, game.layout.PROJECT_MCP_UI) }
+    assert m.versions == VERSIONS_MOST
+    let _ = act(mut m, game.layout.PROJECT_MCP_UI)
+    assert m.versions == VERSIONS_FIRST
+}
+
+test "only an overloaded frame raises the warning" {
+    let m = Machines {}
+    for _ in 0..200 {
+        step(mut m, 0.03)
+        assert m.warning < 0.01
+    }
+    let _ = act(mut m, game.layout.PROJECT_SPATIAL)
+    let peak: f32 = 0.0
+    for _ in 0..200 {
+        step(mut m, 0.03)
+        peak = std.f32.max(peak, m.warning)
+    }
+    assert peak > 0.9
+}
